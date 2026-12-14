@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.finance.models import Account, Transaction
-from app.modules.finance.schemas import AccountCreate, TransactionCreate
+from app.modules.finance.schemas import AccountCreate, AccountUpdate, TransactionCreate
 
 CENT = Decimal("0.01")
 
@@ -24,6 +24,15 @@ def create_account(db: Session, user_id: UUID, payload: AccountCreate) -> Accoun
                       balance=payload.opening_balance, annual_rate=payload.annual_rate,
                       rate_type=payload.rate_type)
     db.add(account)
+    db.commit()
+    db.refresh(account)
+    return account
+
+
+def update_account(db: Session, user_id: UUID, account_id: UUID, payload: AccountUpdate) -> Account:
+    account = get_account(db, user_id, account_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(account, field, value)
     db.commit()
     db.refresh(account)
     return account

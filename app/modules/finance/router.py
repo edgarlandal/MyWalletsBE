@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.modules.finance import service
 from app.modules.finance.models import Account, Transaction
-from app.modules.finance.schemas import AccountCreate, AccountResponse, BalanceAdjustment, TransactionCreate, TransactionResponse, YieldResponse
+from app.modules.finance.schemas import AccountCreate, AccountResponse, AccountUpdate, BalanceAdjustment, TransactionCreate, TransactionResponse, YieldResponse
 from app.modules.identity.models import User
 from app.modules.identity.router import current_user
 
@@ -26,6 +26,12 @@ def list_accounts(db: DbSession, user: CurrentUser) -> list[Account]:
 @router.post("/accounts", response_model=AccountResponse, status_code=201)
 def create_account(payload: AccountCreate, db: DbSession, user: CurrentUser) -> Account:
     return service.create_account(db, user.id, payload)
+
+
+@router.patch("/accounts/{account_id}", response_model=AccountResponse)
+def update_account(account_id: UUID, payload: AccountUpdate, db: DbSession,
+                   user: CurrentUser) -> Account:
+    return service.update_account(db, user.id, account_id, payload)
 
 
 @router.get("/accounts/{account_id}/yield")

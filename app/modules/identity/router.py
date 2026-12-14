@@ -22,10 +22,13 @@ def current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -
     try:
         user_id = decode_access_token(token)
     except (InvalidTokenError, ValueError) as exc:
-        raise HTTPException(401, "Token inválido o expirado", headers={"WWW-Authenticate": "Bearer"}) from exc
+        raise HTTPException(
+            401, "Token inválido o expirado", headers={"WWW-Authenticate": "Bearer"}
+        ) from exc
     user = db.get(User, user_id)
     if not user or not user.is_active:
         from fastapi import HTTPException
+
         raise HTTPException(401, "Usuario no disponible")
     return user
 
@@ -37,7 +40,9 @@ def register(payload: RegisterRequest, db: DbSession) -> User:
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
-    return TokenResponse(access_token=service.authenticate(db, str(payload.email), payload.password))
+    return TokenResponse(
+        access_token=service.authenticate(db, str(payload.email), payload.password)
+    )
 
 
 @router.get("/me", response_model=UserResponse)

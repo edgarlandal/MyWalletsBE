@@ -23,6 +23,7 @@ Para migraciones, ejecuta `docker compose exec api alembic upgrade head`. El arr
 
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
 - `GET|POST /api/v1/accounts`
+- `PATCH /api/v1/accounts/{id}` para actualizar nombre, tipo, tasa y estado de archivo
 - `POST /api/v1/accounts/{id}/balance-adjustments`
 - `GET /api/v1/accounts/{id}/yield?days=30`
 - `GET|POST /api/v1/transactions`

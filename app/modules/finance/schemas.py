@@ -3,15 +3,55 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class AccountCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=120)
     product_type: str = Field(default="checking", max_length=40)
     opening_balance: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
     annual_rate: Decimal = Field(default=Decimal("0"), ge=0, le=1, max_digits=10, decimal_places=6)
     rate_type: Literal["nominal", "effective"] = "nominal"
+
+    @field_validator("name", "product_type")
+    @classmethod
+    def normalize_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized or any(ord(character) < 32 for character in normalized):
+            raise ValueError("El valor debe contener texto válido")
+        return normalized
+
+
+class AccountUpdate(BaseModel):
+    """Editable account fields; balance changes use the reconciliation endpoint."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    product_type: str | None = Field(default=None, min_length=1, max_length=40)
+    annual_rate: Decimal | None = Field(default=None, ge=0, le=1, max_digits=10, decimal_places=6)
+    rate_type: Literal["nominal", "effective"] | None = None
+    is_archived: bool | None = None
+
+    @field_validator("name", "product_type")
+    @classmethod
+    def normalize_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        normalized = value.strip()
+        if not normalized or any(ord(character) < 32 for character in normalized):
+            raise ValueError("El valor debe contener texto válido")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_patch(self) -> "AccountUpdate":
+        if not self.model_fields_set:
+            raise ValueError("Debe indicar al menos un campo para actualizar")
+        if any(getattr(self, field) is None for field in self.model_fields_set):
+            raise ValueError("Los campos enviados no pueden ser null")
+        return self
 
 
 class AccountResponse(BaseModel):

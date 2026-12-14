@@ -1,0 +1,264 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+DebtKindInput = Literal["credit_card", "personal_loan", "auto_loan", "mortgage", "other"]
+RateUnitInput = Literal["annual", "monthly", "daily"]
+RateTypeInput = Literal["nominal", "effective"]
+
+
+class DebtCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    kind: DebtKindInput
+    revolving: bool | None = None
+    issuer_name: str | None = Field(default=None, max_length=120)
+    last_four_digits: str | None = None
+    currency: Literal["MXN"] = "MXN"
+    credit_limit: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    original_amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    current_balance: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
+    credit_balance: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
+    statement_day: int | None = Field(default=None, ge=1, le=31)
+    due_day: int | None = Field(default=None, ge=1, le=31)
+    timezone: str = Field(default="America/Mexico_City", max_length=64)
+    ordinary_rate: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=8)
+    ordinary_rate_unit: RateUnitInput | None = None
+    ordinary_rate_type: RateTypeInput | None = None
+    ordinary_rate_valid_from: date | None = None
+    late_rate: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=8)
+    late_rate_unit: RateUnitInput | None = None
+    late_rate_type: RateTypeInput | None = None
+    late_rate_valid_from: date | None = None
+    cat: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=8)
+    term_months: int | None = Field(default=None, gt=0, le=600)
+    amortization_method: Literal["fixed_payment", "straight_line"] | None = None
+    installment_amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    payments_made: int = Field(default=0, ge=0)
+    start_date: date | None = None
+    next_due_date: date | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(ord(character) < 32 for character in value):
+            raise ValueError("El nombre debe ser texto válido")
+        return value
+
+    @field_validator("last_four_digits")
+    @classmethod
+    def validate_last_four(cls, value: str | None) -> str | None:
+        if value is not None and (len(value) != 4 or not value.isdigit()):
+            raise ValueError("Los últimos dígitos deben ser exactamente cuatro números")
+        return value
+
+    @model_validator(mode="after")
+    def validate_product(self) -> "DebtCreate":
+        is_card = self.kind == "credit_card"
+        if is_card != (self.credit_limit is not None):
+            raise ValueError("Las tarjetas requieren límite y los préstamos no deben capturarlo")
+        if (self.statement_day is None) != (self.due_day is None):
+            raise ValueError("El día de corte y el día de pago deben capturarse juntos")
+        if self.ordinary_rate is None and any(
+            value is not None
+            for value in (
+                self.ordinary_rate_unit,
+                self.ordinary_rate_type,
+                self.ordinary_rate_valid_from,
+            )
+        ):
+            raise ValueError("Captura valor, unidad, tipo y vigencia de la tasa ordinaria juntos")
+        if self.ordinary_rate is not None and any(
+            value is None
+            for value in (
+                self.ordinary_rate_unit,
+                self.ordinary_rate_type,
+                self.ordinary_rate_valid_from,
+            )
+        ):
+            raise ValueError("La tasa ordinaria requiere unidad, tipo y vigencia")
+        if self.late_rate is None and any(
+            value is not None
+            for value in (self.late_rate_unit, self.late_rate_type, self.late_rate_valid_from)
+        ):
+            raise ValueError("Captura valor, unidad, tipo y vigencia de la tasa moratoria juntos")
+        if self.late_rate is not None and any(
+            value is None
+            for value in (self.late_rate_unit, self.late_rate_type, self.late_rate_valid_from)
+        ):
+            raise ValueError("La tasa moratoria requiere unidad, tipo y vigencia")
+        return self
+
+
+class DebtUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    issuer_name: str | None = Field(default=None, max_length=120)
+    last_four_digits: str | None = None
+    credit_limit: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    original_amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    current_balance: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    statement_day: int | None = Field(default=None, ge=1, le=31)
+    due_day: int | None = Field(default=None, ge=1, le=31)
+    notes: str | None = Field(default=None, max_length=1000)
+    ordinary_rate: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=8)
+    ordinary_rate_unit: RateUnitInput | None = None
+    ordinary_rate_type: RateTypeInput | None = None
+    ordinary_rate_valid_from: date | None = None
+    term_months: int | None = Field(default=None, gt=0, le=600)
+    amortization_method: Literal["fixed_payment", "straight_line"] | None = None
+    status: Literal["active", "settled"] | None = None
+    expected_version: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def require_change(self) -> "DebtUpdate":
+        values = self.model_fields_set - {"expected_version"}
+        if not values:
+            raise ValueError("Indica al menos un campo para actualizar")
+        return self
+
+    @field_validator("last_four_digits")
+    @classmethod
+    def validate_last_four(cls, value: str | None) -> str | None:
+        if value is not None and (len(value) != 4 or not value.isdigit()):
+            raise ValueError("Los últimos dígitos deben ser exactamente cuatro números")
+        return value
+
+
+class StatementCapture(BaseModel):
+    statement_balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+    minimum_payment: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+    no_interest_payment: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+
+
+class PaymentCreate(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    paid_on: date
+    source_account_id: UUID | None = None
+    installment_plan_id: UUID | None = None
+    kind: Literal["regular", "extra", "installment"] = "regular"
+    note: str | None = Field(default=None, max_length=500)
+
+
+class PaymentUpdate(BaseModel):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    paid_on: date | None = None
+    source_account_id: UUID | None = None
+    installment_plan_id: UUID | None = None
+    kind: Literal["regular", "extra", "installment"] | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def reject_null_required_changes(self) -> "PaymentUpdate":
+        for field in ("amount", "paid_on", "kind"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} no puede ser null")
+        if not self.model_fields_set:
+            raise ValueError("Indica al menos un campo para actualizar")
+        return self
+
+
+class VoidPaymentRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=240)
+
+
+class CreditBalanceApply(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+
+
+class InstallmentPlanCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    original_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    installment_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    term_months: int = Field(gt=0, le=600)
+
+
+class ReminderSettingsInput(BaseModel):
+    statement_offsets: list[int] = Field(default_factory=lambda: [7, 3, 1, 0], max_length=8)
+    due_offsets: list[int] = Field(default_factory=lambda: [7, 3, 1, 0], max_length=8)
+    high_utilization_threshold: Decimal | None = Field(
+        default=None, gt=0, le=1, max_digits=6, decimal_places=5
+    )
+    enabled: bool = True
+
+    @field_validator("statement_offsets", "due_offsets")
+    @classmethod
+    def validate_offsets(cls, values: list[int]) -> list[int]:
+        if any(value < 0 or value > 31 for value in values) or len(set(values)) != len(values):
+            raise ValueError("Los días de anticipación deben ser únicos y estar entre 0 y 31")
+        return values
+
+
+class DebtResponse(BaseModel):
+    id: UUID
+    name: str
+    kind: str
+    revolving: bool
+    issuer: dict[str, str] | None
+    last_four_digits: str | None
+    currency: str
+    credit_limit: Decimal | None
+    original_amount: Decimal | None
+    current_balance: Decimal
+    available_credit: Decimal | None
+    credit_utilization: Decimal | None
+    credit_balance: Decimal
+    statement_day: int | None
+    due_day: int | None
+    next_statement_date: date | None
+    next_due_date: date | None
+    days_until_statement: int | None
+    days_until_due: int | None
+    current_cycle: dict[str, object] | None
+    status: str
+    notes: str | None
+    balance_origin: str = "manual"
+    last_manually_updated_at: datetime
+    created_at: datetime
+    updated_at: datetime
+    version: int
+
+
+class DebtPage(BaseModel):
+    items: list[dict[str, object]]
+    next_cursor: str | None
+    total: int
+
+
+class NotificationRead(BaseModel):
+    id: UUID
+    type: str
+    debt_id: UUID
+    cycle_id: UUID
+    title: str
+    message: str
+    due_date: date
+    status: str
+    snoozed_until: date | None
+    created_at: datetime
+
+
+class NotificationSnooze(BaseModel):
+    snoozed_until: date
+
+
+class PaymentResponse(BaseModel):
+    id: UUID
+    debt_id: UUID
+    cycle_id: UUID
+    amount: Decimal
+    paid_on: date
+    source_account_id: UUID | None
+    installment_plan_id: UUID | None
+    kind: str
+    status: str
+    overpayment_amount: Decimal
+    note: str | None
+    created_at: datetime
