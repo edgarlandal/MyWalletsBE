@@ -3,9 +3,9 @@
 Revision ID: 0001_initial
 Revises:
 """
-
-import sqlalchemy as sa
 from alembic import op
+import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 revision = "0001_initial"
 down_revision = None

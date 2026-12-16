@@ -5,6 +5,7 @@ Revises: 0002_liabilities
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0003_debt_monthly_payment"
