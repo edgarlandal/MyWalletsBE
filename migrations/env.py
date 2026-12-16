@@ -8,7 +8,7 @@ from app.core.config import get_settings
 # Importar los modelos registra sus tablas en Base.metadata para el autogenerate.
 from app.modules.finance.infrastructure import models as finance_models  # noqa: F401
 from app.modules.identity.infrastructure import models as identity_models  # noqa: F401
-from app.modules.liabilities.infrastructure.persistence import (  # noqa: F401
+from app.modules.liabilities.infrastructure import (  # noqa: F401
     models as liabilities_models,
 )
 from app.shared.infrastructure.base_model import Base

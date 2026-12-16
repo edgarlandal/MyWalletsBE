@@ -37,14 +37,15 @@ class BillingCycle:
         ):
             if amount is not None and amount < 0:
                 raise ValueError("Los montos del ciclo no pueden ser negativos")
-        if self.minimum_payment is not None and self.no_interest_payment is not None:
-            if self.minimum_payment > self.no_interest_payment:
-                raise ValueError(
-                    "El pago mínimo no puede superar el pago para no generar intereses"
-                )
+        if (
+            self.minimum_payment is not None
+            and self.no_interest_payment is not None
+            and self.minimum_payment > self.no_interest_payment
+        ):
+            raise ValueError("El pago mínimo no puede superar el pago para no generar intereses")
 
     @property
-    def status(self) -> CycleStatus:
+    def status(self) -> CycleStatus:  # noqa: PLR0911  # tabla de decisión en orden de prioridad
         if self.today < self.statement_date:
             return CycleStatus.UPCOMING
         if (

@@ -68,3 +68,15 @@ def calculate_amortization(
             )
         )
     return schedule, []
+
+
+MONTHS_PER_YEAR = Decimal("12")
+
+
+def monthly_rate(rate: Decimal, unit: str, rate_type: str) -> Decimal:
+    """Convierte una tasa anual (nominal o efectiva) o mensual a tasa mensual."""
+    if unit != "annual":
+        return rate
+    if rate_type == "effective":
+        return (Decimal("1") + rate) ** (Decimal("1") / MONTHS_PER_YEAR) - Decimal("1")
+    return rate / MONTHS_PER_YEAR

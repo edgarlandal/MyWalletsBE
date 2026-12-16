@@ -7,21 +7,21 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.finance.public_api import record_liability_payment, reverse_liability_payment
-from app.modules.liabilities.application.dto import (
-    CycleData,
-    DebtData,
-    NotificationData,
-    PaymentData,
-)
 from app.modules.liabilities.domain.calendar import (
     current_statement_date,
     next_due_date,
     next_statement_date,
 )
 from app.modules.liabilities.domain.cycles import BillingCycle
-from app.modules.liabilities.domain.errors import LiabilityConflict, LiabilityNotFound
-from app.modules.liabilities.infrastructure.persistence.mappers import debt_to_data, payment_to_data
-from app.modules.liabilities.infrastructure.persistence.models import (
+from app.modules.liabilities.domain.entities import (
+    CycleData,
+    DebtData,
+    NotificationData,
+    PaymentData,
+)
+from app.modules.liabilities.domain.exceptions import LiabilityConflictError, LiabilityNotFoundError
+from app.modules.liabilities.infrastructure.mappers import debt_to_data, payment_to_data
+from app.modules.liabilities.infrastructure.models import (
     BillingCycleRecord,
     DebtAuditRecord,
     DebtNotificationRecord,
@@ -30,16 +30,19 @@ from app.modules.liabilities.infrastructure.persistence.models import (
     InstallmentPlanRecord,
     ReminderSettingsRecord,
 )
-from app.modules.liabilities.infrastructure.persistence.notification_sender import (
+from app.modules.liabilities.infrastructure.notification_sender import (
     InAppNotificationSender,
 )
 
 
 class SqlAlchemyLiabilityRepository:
-    """SQLAlchemy implementation of liability persistence ports."""
+    """Implementación SQLAlchemy de LiabilityRepository; no hace commit."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def list_user_ids_with_debts(self) -> list[UUID]:
+        return list(self._session.scalars(select(DebtRecord.user_id).distinct()))
 
     def list_debts(
         self,
@@ -83,7 +86,7 @@ class SqlAlchemyLiabilityRepository:
         )
         if existing:
             if existing.idempotency_signature != idempotency_signature:
-                raise LiabilityConflict("La clave de idempotencia ya se usó con otros datos")
+                raise LiabilityConflictError("La clave de idempotencia ya se usó con otros datos")
             return self._debt_data(existing)
         record = DebtRecord(
             user_id=user_id,
@@ -105,7 +108,7 @@ class SqlAlchemyLiabilityRepository:
                 details={"name": record.name, "kind": record.kind},
             )
         )
-        self._session.commit()
+        self._session.flush()
         self._session.refresh(record)
         return self._debt_data(record)
 
@@ -136,7 +139,7 @@ class SqlAlchemyLiabilityRepository:
                 details={key: f"{before[key]} -> {value}" for key, value in values.items()},
             )
         )
-        self._session.commit()
+        self._session.flush()
         self._session.refresh(record)
         return self._debt_data(record)
 
@@ -160,7 +163,7 @@ class SqlAlchemyLiabilityRepository:
                 details={},
             )
         )
-        self._session.commit()
+        self._session.flush()
         return True
 
     def get_current_cycle(self, user_id: UUID, debt: DebtData, today: date) -> CycleData | None:
@@ -174,7 +177,7 @@ class SqlAlchemyLiabilityRepository:
         if record is None:
             return None
         cycle = self._ensure_cycle(record, today)
-        self._session.commit()
+        self._session.flush()
         return self._cycle_data(cycle, today)
 
     def list_cycles(self, user_id: UUID, debt_id: UUID, today: date) -> list[CycleData]:
@@ -223,7 +226,7 @@ class SqlAlchemyLiabilityRepository:
                 },
             )
         )
-        self._session.commit()
+        self._session.flush()
         return self._cycle_data(cycle, today)
 
     def register_payment(
@@ -249,7 +252,7 @@ class SqlAlchemyLiabilityRepository:
                 or existing.source_account_id != values.get("source_account_id")
                 or existing.kind != values.get("kind", "regular")
             ):
-                raise LiabilityConflict("La clave de idempotencia ya se usó con otros datos")
+                raise LiabilityConflictError("La clave de idempotencia ya se usó con otros datos")
             return self._payment_data(existing)
         debt_record = self._session.scalar(
             select(DebtRecord)
@@ -257,19 +260,19 @@ class SqlAlchemyLiabilityRepository:
             .with_for_update()
         )
         if debt_record is None:
-            raise LiabilityNotFound
+            raise LiabilityNotFoundError
         amount = Decimal(str(values["amount"]))
         overpayment = max(Decimal("0"), amount - debt_record.current_balance)
         paid_on = values["paid_on"]
         if not isinstance(paid_on, date):
-            raise LiabilityConflict("La fecha del pago no es válida")
+            raise LiabilityConflictError("La fecha del pago no es válida")
         source_account_id = values.get("source_account_id")
         plan_id = values.get("installment_plan_id")
         kind = str(values.get("kind", "regular"))
         plan = None
         if kind == "installment":
             if not isinstance(plan_id, UUID):
-                raise LiabilityConflict("Selecciona un plan MSI válido")
+                raise LiabilityConflictError("Selecciona un plan MSI válido")
             plan = (
                 self._session.scalar(
                     select(InstallmentPlanRecord)
@@ -284,10 +287,10 @@ class SqlAlchemyLiabilityRepository:
                 else None
             )
             if plan is None or plan.payments_made >= plan.term_months:
-                raise LiabilityConflict("El plan MSI no existe o ya terminó")
+                raise LiabilityConflictError("El plan MSI no existe o ya terminó")
             plan.payments_made += 1
         elif plan_id is not None:
-            raise LiabilityConflict("Solo un pago MSI puede asociarse a un plan")
+            raise LiabilityConflictError("Solo un pago MSI puede asociarse a un plan")
         if source_account_id is not None:
             source_account_id = UUID(str(source_account_id))
             record_liability_payment(
@@ -347,7 +350,7 @@ class SqlAlchemyLiabilityRepository:
                     f"El pago de {debt.name} generó {overpayment:.2f} MXN a favor.",
                     payment.paid_on,
                 )
-        self._session.commit()
+        self._session.flush()
         self._session.refresh(payment)
         return self._payment_data(payment)
 
@@ -365,21 +368,7 @@ class SqlAlchemyLiabilityRepository:
         ]
 
     def void_payment(self, user_id: UUID, debt_id: UUID, payment_id: UUID, reason: str) -> bool:
-        payment = self._session.scalar(
-            select(DebtPaymentRecord)
-            .where(
-                DebtPaymentRecord.user_id == user_id,
-                DebtPaymentRecord.debt_id == debt_id,
-                DebtPaymentRecord.id == payment_id,
-                DebtPaymentRecord.status == "active",
-            )
-            .with_for_update()
-        )
-        debt = self._session.scalar(
-            select(DebtRecord)
-            .where(DebtRecord.user_id == user_id, DebtRecord.id == debt_id)
-            .with_for_update()
-        )
+        payment, debt = self._locked_payment(user_id, debt_id, payment_id)
         if payment is None or debt is None:
             return False
         if payment.source_account_id:
@@ -392,16 +381,7 @@ class SqlAlchemyLiabilityRepository:
                 debt.name,
             )
         if payment.installment_plan_id:
-            plan = self._session.scalar(
-                select(InstallmentPlanRecord)
-                .where(
-                    InstallmentPlanRecord.id == payment.installment_plan_id,
-                    InstallmentPlanRecord.user_id == user_id,
-                )
-                .with_for_update()
-            )
-            if plan is not None:
-                plan.payments_made = max(0, plan.payments_made - 1)
+            self._release_plan(user_id, payment.installment_plan_id)
         payment.status = "voided"
         payment.void_reason = reason
         debt.current_balance += payment.amount - payment.overpayment_amount
@@ -419,7 +399,7 @@ class SqlAlchemyLiabilityRepository:
                 details={"reason": reason},
             )
         )
-        self._session.commit()
+        self._session.flush()
         return True
 
     def apply_credit_balance(
@@ -460,7 +440,7 @@ class SqlAlchemyLiabilityRepository:
                 or existing.kind != "credit_apply"
                 or existing.cycle_id != cycle_id
             ):
-                raise LiabilityConflict("La clave de idempotencia ya se usó con otros datos")
+                raise LiabilityConflictError("La clave de idempotencia ya se usó con otros datos")
             return self._cycle_data(cycle, today)
         if debt.credit_balance < amount or debt.current_balance < amount:
             return None
@@ -492,30 +472,13 @@ class SqlAlchemyLiabilityRepository:
                 details={"amount": str(amount)},
             )
         )
-        self._session.commit()
+        self._session.flush()
         return self._cycle_data(cycle, today)
 
     def update_payment(
         self, user_id: UUID, debt_id: UUID, payment_id: UUID, values: dict[str, object]
     ) -> PaymentData | None:
-        payment = self._session.scalar(
-            select(DebtPaymentRecord)
-            .where(
-                DebtPaymentRecord.user_id == user_id,
-                DebtPaymentRecord.debt_id == debt_id,
-                DebtPaymentRecord.id == payment_id,
-                DebtPaymentRecord.status == "active",
-            )
-            .with_for_update()
-        )
-        debt = self._session.scalar(
-            select(DebtRecord)
-            .where(
-                DebtRecord.user_id == user_id,
-                DebtRecord.id == debt_id,
-            )
-            .with_for_update()
-        )
+        payment, debt = self._locked_payment(user_id, debt_id, payment_id)
         if payment is None or debt is None:
             return None
         old_applied = payment.amount - payment.overpayment_amount
@@ -537,59 +500,27 @@ class SqlAlchemyLiabilityRepository:
         old_is_installment = payment.kind == "installment"
         new_is_installment = new_kind == "installment"
         plan_changed = old_plan_id != new_plan_id or old_is_installment != new_is_installment
-        if plan_changed:
-            if old_plan_id:
-                old_plan = self._session.scalar(
-                    select(InstallmentPlanRecord)
-                    .where(
-                        InstallmentPlanRecord.id == old_plan_id,
-                        InstallmentPlanRecord.user_id == user_id,
-                    )
-                    .with_for_update()
-                )
-                if old_plan:
-                    old_plan.payments_made = max(0, old_plan.payments_made - 1)
+        if plan_changed and old_plan_id:
+            self._release_plan(user_id, old_plan_id)
         amount = Decimal(str(values.get("amount", payment.amount)))
         paid_on_value = values.get("paid_on", payment.paid_on)
         if not isinstance(paid_on_value, date):
-            raise LiabilityConflict("La fecha del pago no es válida")
+            raise LiabilityConflictError("La fecha del pago no es válida")
         paid_on = paid_on_value
-        source_account_id = values.get("source_account_id", payment.source_account_id)
-        if source_account_id is not None and not isinstance(source_account_id, UUID):
-            source_account_id = UUID(str(source_account_id))
+        raw_source = values.get("source_account_id", payment.source_account_id)
+        source_account_id = UUID(str(raw_source)) if raw_source else None
         if source_account_id:
-            source_account_id = UUID(str(source_account_id))
             record_liability_payment(
-                self._session, user_id, UUID(str(source_account_id)), amount, paid_on, debt.name
+                self._session, user_id, source_account_id, amount, paid_on, debt.name
             )
         plan_id = values.get("installment_plan_id", old_plan_id)
-        if new_is_installment:
-            if plan_changed:
-                if not isinstance(plan_id, UUID):
-                    raise LiabilityConflict("Selecciona un plan MSI válido")
-                plan = (
-                    self._session.scalar(
-                        select(InstallmentPlanRecord)
-                        .where(
-                            InstallmentPlanRecord.id == plan_id,
-                            InstallmentPlanRecord.user_id == user_id,
-                            InstallmentPlanRecord.debt_id == debt.id,
-                        )
-                        .with_for_update()
-                    )
-                    if plan_id
-                    else None
-                )
-                if plan is None or plan.payments_made >= plan.term_months:
-                    raise LiabilityConflict("El plan MSI no existe o ya terminó")
-                plan.payments_made += 1
-        elif plan_id is not None:
-            raise LiabilityConflict("Solo un pago MSI puede asociarse a un plan")
+        if new_is_installment and plan_changed:
+            self._claim_plan(user_id, debt.id, plan_id)
+        elif not new_is_installment and plan_id is not None:
+            raise LiabilityConflictError("Solo un pago MSI puede asociarse a un plan")
         if plan_id is not None and not isinstance(plan_id, UUID):
             plan_id = UUID(str(plan_id))
-        note = values.get("note", payment.note)
-        if note is not None and not isinstance(note, str):
-            raise LiabilityConflict("La nota del pago no es válida")
+        note = self._valid_note(values.get("note", payment.note))
         overpayment = max(Decimal("0"), amount - debt.current_balance)
         debt.current_balance -= amount - overpayment
         if debt.current_balance == 0 and debt.status == "active":
@@ -614,9 +545,61 @@ class SqlAlchemyLiabilityRepository:
                 details={"amount": str(amount)},
             )
         )
-        self._session.commit()
+        self._session.flush()
         self._session.refresh(payment)
         return self._payment_data(payment)
+
+    def _locked_payment(
+        self, user_id: UUID, debt_id: UUID, payment_id: UUID
+    ) -> tuple[DebtPaymentRecord | None, DebtRecord | None]:
+        """Bloquea un pago activo y su deuda (en ese orden) para modificarlos."""
+        payment = self._session.scalar(
+            select(DebtPaymentRecord)
+            .where(
+                DebtPaymentRecord.user_id == user_id,
+                DebtPaymentRecord.debt_id == debt_id,
+                DebtPaymentRecord.id == payment_id,
+                DebtPaymentRecord.status == "active",
+            )
+            .with_for_update()
+        )
+        debt = self._session.scalar(
+            select(DebtRecord)
+            .where(DebtRecord.user_id == user_id, DebtRecord.id == debt_id)
+            .with_for_update()
+        )
+        return payment, debt
+
+    @staticmethod
+    def _valid_note(note: object) -> str | None:
+        if note is not None and not isinstance(note, str):
+            raise LiabilityConflictError("La nota del pago no es válida")
+        return note
+
+    def _release_plan(self, user_id: UUID, plan_id: object) -> None:
+        plan = self._session.scalar(
+            select(InstallmentPlanRecord)
+            .where(InstallmentPlanRecord.id == plan_id, InstallmentPlanRecord.user_id == user_id)
+            .with_for_update()
+        )
+        if plan:
+            plan.payments_made = max(0, plan.payments_made - 1)
+
+    def _claim_plan(self, user_id: UUID, debt_id: UUID, plan_id: object) -> None:
+        if not isinstance(plan_id, UUID):
+            raise LiabilityConflictError("Selecciona un plan MSI válido")
+        plan = self._session.scalar(
+            select(InstallmentPlanRecord)
+            .where(
+                InstallmentPlanRecord.id == plan_id,
+                InstallmentPlanRecord.user_id == user_id,
+                InstallmentPlanRecord.debt_id == debt_id,
+            )
+            .with_for_update()
+        )
+        if plan is None or plan.payments_made >= plan.term_months:
+            raise LiabilityConflictError("El plan MSI no existe o ya terminó")
+        plan.payments_made += 1
 
     def list_notifications(self, user_id: UUID) -> list[NotificationData]:
         records = self._session.scalars(
@@ -640,7 +623,7 @@ class SqlAlchemyLiabilityRepository:
         if record is None:
             return False
         record.status = "read"
-        self._session.commit()
+        self._session.flush()
         return True
 
     def snooze_notification(self, user_id: UUID, notification_id: UUID, until: date) -> bool:
@@ -656,7 +639,7 @@ class SqlAlchemyLiabilityRepository:
             return False
         record.status = "pending"
         record.snoozed_until = until
-        self._session.commit()
+        self._session.flush()
         return True
 
     def reminder_settings(self, user_id: UUID, debt_id: UUID) -> dict[str, object] | None:
@@ -693,7 +676,7 @@ class SqlAlchemyLiabilityRepository:
         else:
             for key, value in values.items():
                 setattr(record, key, value)
-        self._session.commit()
+        self._session.flush()
         self._session.refresh(record)
         return {
             "debt_id": debt_id,
@@ -758,22 +741,26 @@ class SqlAlchemyLiabilityRepository:
                         f"El pago mínimo de {debt.name} sigue pendiente.",
                         cycle.due_date,
                     )
-        if settings and settings.high_utilization_threshold and debt.credit_limit:
-            if debt.current_balance / debt.credit_limit >= settings.high_utilization_threshold:
-                record = self._session.scalar(select(DebtRecord).where(DebtRecord.id == debt.id))
-                if record:
-                    current = self._ensure_cycle(record, today)
-                    count += self._add_notification(
-                        user_id,
-                        debt,
-                        current,
-                        "high_utilization",
-                        0,
-                        "Uso alto de crédito",
-                        f"{debt.name} superó el umbral de utilización configurado.",
-                        today,
-                    )
-        self._session.commit()
+        if (
+            settings
+            and settings.high_utilization_threshold
+            and debt.credit_limit
+            and debt.current_balance / debt.credit_limit >= settings.high_utilization_threshold
+        ):
+            record = self._session.scalar(select(DebtRecord).where(DebtRecord.id == debt.id))
+            if record:
+                current = self._ensure_cycle(record, today)
+                count += self._add_notification(
+                    user_id,
+                    debt,
+                    current,
+                    "high_utilization",
+                    0,
+                    "Uso alto de crédito",
+                    f"{debt.name} superó el umbral de utilización configurado.",
+                    today,
+                )
+        self._session.flush()
         return count
 
     def list_installment_plans(self, user_id: UUID, debt_id: UUID) -> list[dict[str, object]]:
@@ -806,7 +793,7 @@ class SqlAlchemyLiabilityRepository:
     ) -> dict[str, object]:
         record = InstallmentPlanRecord(user_id=user_id, debt_id=debt_id, **values)
         self._session.add(record)
-        self._session.commit()
+        self._session.flush()
         self._session.refresh(record)
         return {
             "id": record.id,
@@ -823,7 +810,7 @@ class SqlAlchemyLiabilityRepository:
 
     def _ensure_cycle(self, debt: DebtRecord, today: date) -> BillingCycleRecord:
         if debt.statement_day is None or debt.due_day is None:
-            raise LiabilityConflict("La deuda no tiene días de corte y pago configurados")
+            raise LiabilityConflictError("La deuda no tiene días de corte y pago configurados")
         statement_date = current_statement_date(today, debt.statement_day)
         cycle = self._session.scalar(
             select(BillingCycleRecord).where(
@@ -852,12 +839,12 @@ class SqlAlchemyLiabilityRepository:
             )
         )
         if record is None:
-            raise LiabilityNotFound
+            raise LiabilityNotFoundError
         return record
 
     def _cycle_for_date(self, debt: DebtData, statement_date: date) -> BillingCycleRecord:
         if debt.due_day is None:
-            raise LiabilityConflict("La deuda no tiene un día de pago configurado")
+            raise LiabilityConflictError("La deuda no tiene un día de pago configurado")
         record = self._session.scalar(
             select(BillingCycleRecord).where(
                 BillingCycleRecord.user_id == debt.user_id,

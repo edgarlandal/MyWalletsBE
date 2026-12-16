@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.liabilities.domain.debt import validate_monthly_payment
-from app.modules.liabilities.infrastructure.persistence.models import DebtAuditRecord, DebtRecord
+from app.modules.liabilities.infrastructure.models import DebtAuditRecord, DebtRecord
 
 
 @dataclass(frozen=True, slots=True)

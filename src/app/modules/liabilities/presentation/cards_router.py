@@ -3,17 +3,24 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Query, status
 
+from app.modules.liabilities.application.dtos import ListDebtsQuery
+from app.modules.liabilities.domain.entities import DebtData
 from app.modules.liabilities.presentation.common import (
     CARD_SCOPE,
     CurrentUser,
-    UseCases,
     cycle_response,
-    liability_errors,
-    list_page,
-    load_scoped,
+    page_response,
     register_shared_routes,
+    scoped_debt_loader,
+    statement_input,
+)
+from app.modules.liabilities.presentation.dependencies import (
+    CreateInstallmentPlanDep,
+    ListDebtsDep,
+    ListInstallmentPlansDep,
+    SetStatementDep,
 )
 from app.modules.liabilities.presentation.schemas import (
     CardCreate,
@@ -23,58 +30,51 @@ from app.modules.liabilities.presentation.schemas import (
 )
 
 router = APIRouter(prefix="/cards", tags=["Tarjetas de crédito"])
-CardId = Annotated[UUID, Path(alias="card_id")]
+ScopedCard = Annotated[DebtData, Depends(scoped_debt_loader(CARD_SCOPE, "card_id"))]
 
 
 @router.get("")
 def list_cards(
-    service: UseCases,
+    use_case: ListDebtsDep,
     user: CurrentUser,
     status: Literal["active", "settled", "archived"] | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> DebtPage:
-    with liability_errors():
-        return list_page(service, user.id, CARD_SCOPE.kinds, status, limit, offset)
+    query = ListDebtsQuery(CARD_SCOPE.kinds, status, limit, offset)
+    return page_response(use_case.execute(user.id, query))
 
 
 register_shared_routes(router, CARD_SCOPE, CardCreate, "card_id")
 
 
-@router.put("/{card_id}/cycles/{cycle_id}/statement")
+@router.put("/{card_id}/cycles/{cycle_id}/statement")  # noqa: FAST003  # card_id va a ScopedCard
 def set_statement(
-    debt_id: CardId,
+    card: ScopedCard,
     cycle_id: UUID,
     payload: StatementCapture,
-    service: UseCases,
+    use_case: SetStatementDep,
     user: CurrentUser,
 ) -> dict[str, object]:
-    with liability_errors():
-        load_scoped(service, user.id, debt_id, CARD_SCOPE)
-        result = service.set_statement(
-            user.id,
-            debt_id,
-            cycle_id,
-            payload.statement_balance,
-            payload.minimum_payment,
-            payload.no_interest_payment,
-        )
-        return cycle_response(result) or {}
+    result = use_case.execute(user.id, card.id, cycle_id, statement_input(payload))
+    return cycle_response(result) or {}
 
 
-@router.get("/{card_id}/installment-plans")
+@router.get("/{card_id}/installment-plans")  # noqa: FAST003  # card_id va a ScopedCard
 def list_installment_plans(
-    debt_id: CardId, service: UseCases, user: CurrentUser
+    card: ScopedCard, use_case: ListInstallmentPlansDep, user: CurrentUser
 ) -> dict[str, object]:
-    with liability_errors():
-        load_scoped(service, user.id, debt_id, CARD_SCOPE)
-        return {"items": service.installment_plans(user.id, debt_id)}
+    return {"items": use_case.execute(user.id, card.id)}
 
 
-@router.post("/{card_id}/installment-plans", status_code=201)
+@router.post(
+    "/{card_id}/installment-plans",  # noqa: FAST003  # card_id va a ScopedCard
+    status_code=status.HTTP_201_CREATED,
+)
 def create_installment_plan(
-    debt_id: CardId, payload: InstallmentPlanCreate, service: UseCases, user: CurrentUser
+    card: ScopedCard,
+    payload: InstallmentPlanCreate,
+    use_case: CreateInstallmentPlanDep,
+    user: CurrentUser,
 ) -> dict[str, object]:
-    with liability_errors():
-        load_scoped(service, user.id, debt_id, CARD_SCOPE)
-        return service.create_installment_plan(user.id, debt_id, payload.model_dump())
+    return use_case.execute(user.id, card.id, payload.model_dump())

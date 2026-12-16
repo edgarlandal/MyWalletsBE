@@ -1,29 +1,36 @@
 """Piezas compartidas por los routers de tarjetas y de deudas."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
 from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
 from app.modules.identity.public_api import CurrentUserDep
-from app.modules.liabilities.application.dto import CycleData, DebtData, PaymentData
-from app.modules.liabilities.application.use_cases import LiabilityUseCases
-from app.modules.liabilities.domain.calendar import next_statement_date
-from app.modules.liabilities.domain.debt import DebtKind
-from app.modules.liabilities.domain.errors import (
-    LiabilityConflict,
-    LiabilityNotFound,
-    LiabilityValidationError,
+from app.modules.liabilities.application.dtos import (
+    DebtDetailOutput,
+    DebtPageOutput,
+    StatementInput,
 )
-from app.modules.liabilities.infrastructure.clock import SystemClock
-from app.modules.liabilities.infrastructure.persistence.repositories import (
-    SqlAlchemyLiabilityRepository,
+from app.modules.liabilities.domain.debt import DebtKind
+from app.modules.liabilities.domain.entities import CycleData, DebtData, PaymentData
+from app.modules.liabilities.presentation.dependencies import (
+    ApplyCreditBalanceDep,
+    ArchiveDebtDep,
+    CreateDebtDep,
+    GetCurrentCycleDep,
+    GetDebtDep,
+    GetDebtDetailDep,
+    GetReminderSettingsDep,
+    ListCyclesDep,
+    ListPaymentsDep,
+    RegisterPaymentDep,
+    SaveReminderSettingsDep,
+    UpdateDebtDep,
+    UpdatePaymentDep,
+    VoidPaymentDep,
 )
 from app.modules.liabilities.presentation.schemas import (
     CreditBalanceApply,
@@ -34,33 +41,12 @@ from app.modules.liabilities.presentation.schemas import (
     PaymentResponse,
     PaymentUpdate,
     ReminderSettingsInput,
+    StatementCapture,
     VoidPaymentRequest,
 )
-from app.shared.infrastructure.database import get_db
 
-DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = CurrentUserDep
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
-
-
-def build_use_cases(db: DbSession) -> LiabilityUseCases:
-    return LiabilityUseCases(SqlAlchemyLiabilityRepository(db), SystemClock())
-
-
-UseCases = Annotated[LiabilityUseCases, Depends(build_use_cases)]
-
-
-@contextmanager
-def liability_errors() -> Iterator[None]:
-    """Traduce errores de dominio a respuestas HTTP."""
-    try:
-        yield
-    except LiabilityNotFound as error:
-        raise HTTPException(404, "Recurso no encontrado") from error
-    except LiabilityConflict as error:
-        raise HTTPException(409, str(error)) from error
-    except LiabilityValidationError as error:
-        raise HTTPException(422, str(error)) from error
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,14 +62,16 @@ LOAN_SCOPE = DebtScope(
 )
 
 
-def load_scoped(
-    service: LiabilityUseCases, user_id: UUID, debt_id: UUID, scope: DebtScope
-) -> DebtData:
-    """Obtiene la deuda y responde 404 si pertenece al otro grupo de endpoints."""
-    debt = service.get_debt(user_id, debt_id)
-    if debt.kind not in scope.kinds:
-        raise LiabilityNotFound
-    return debt
+def scoped_debt_loader(scope: DebtScope, id_name: str) -> Callable[..., DebtData]:
+    """Dependencia que carga la deuda del path y responde 404 si es del otro grupo."""
+
+    # El parámetro se llama debt_id en Python pero se expone como card_id/debt_id.
+    def load(
+        debt_id: Annotated[UUID, Path(alias=id_name)], user: CurrentUser, use_case: GetDebtDep
+    ) -> DebtData:
+        return use_case.execute(user.id, debt_id, scope.kinds)
+
+    return load
 
 
 def cycle_response(cycle: CycleData | None) -> dict[str, object] | None:
@@ -103,9 +91,8 @@ def cycle_response(cycle: CycleData | None) -> dict[str, object] | None:
     }
 
 
-def debt_response(debt: DebtData, cycle: CycleData | None, today: date) -> dict[str, object]:
-    next_cut = next_statement_date(today, debt.statement_day) if debt.statement_day else None
-    next_due = cycle.due_date if cycle else debt.next_due_date
+def debt_response(detail: DebtDetailOutput) -> dict[str, object]:
+    debt = detail.debt
     return {
         "id": debt.id,
         "name": debt.name,
@@ -123,11 +110,11 @@ def debt_response(debt: DebtData, cycle: CycleData | None, today: date) -> dict[
         "credit_balance": debt.credit_balance,
         "statement_day": debt.statement_day,
         "due_day": debt.due_day,
-        "next_statement_date": next_cut,
-        "next_due_date": next_due,
-        "days_until_statement": (next_cut - today).days if next_cut else None,
-        "days_until_due": (next_due - today).days if next_due else None,
-        "current_cycle": cycle_response(cycle),
+        "next_statement_date": detail.next_statement_date,
+        "next_due_date": detail.next_due_date,
+        "days_until_statement": detail.days_until_statement,
+        "days_until_due": detail.days_until_due,
+        "current_cycle": cycle_response(detail.cycle),
         "status": debt.status,
         "notes": debt.notes,
         "balance_origin": "manual",
@@ -155,25 +142,9 @@ def payment_response(payment: PaymentData) -> dict[str, object]:
     }
 
 
-def full_debt_response(
-    service: LiabilityUseCases, user_id: UUID, debt: DebtData
-) -> dict[str, object]:
-    cycle = service.current_cycle(user_id, debt.id)
-    return debt_response(debt, cycle, SystemClock().today(debt.timezone))
-
-
-def list_page(
-    service: LiabilityUseCases,
-    user_id: UUID,
-    kinds: frozenset[str],
-    status: str | None,
-    limit: int,
-    offset: int,
-) -> DebtPage:
-    records, total = service.list_debts(user_id, kinds, status, limit, offset)
-    items = [full_debt_response(service, user_id, debt) for debt in records]
-    next_cursor = str(offset + limit) if offset + limit < total else None
-    return DebtPage(items=items, next_cursor=next_cursor, total=total)
+def page_response(page: DebtPageOutput) -> DebtPage:
+    items = [debt_response(item) for item in page.items]
+    return DebtPage(items=items, next_cursor=page.next_cursor, total=page.total)
 
 
 def register_shared_routes(
@@ -184,167 +155,130 @@ def register_shared_routes(
     `id_name` es el nombre del parámetro de ruta (p. ej. ``card_id`` o ``debt_id``).
     """
     item = "{" + id_name + "}"
-    # El parámetro se llama debt_id en Python pero se expone como card_id/debt_id.
-    ItemId = Annotated[UUID, Path(alias=id_name)]
+    ScopedDebt = Annotated[DebtData, Depends(scoped_debt_loader(scope, id_name))]  # noqa: N806
 
-    @router.post("", status_code=201, response_model=DebtResponse)
+    @router.post("", status_code=status.HTTP_201_CREATED, response_model=DebtResponse)
     def create(
-        payload: create_schema,  # type: ignore[valid-type]
-        service: UseCases,
+        payload: create_schema,  # type: ignore[valid-type]  # schema dinámico por grupo
+        use_case: CreateDebtDep,
         user: CurrentUser,
         idempotency_key: IdempotencyKey,
     ) -> dict[str, object]:
-        with liability_errors():
-            values = cast(BaseModel, payload).model_dump(exclude_unset=False)
-            debt = service.create_debt(user.id, values, idempotency_key)
-            return full_debt_response(service, user.id, debt)
+        values = cast(BaseModel, payload).model_dump(exclude_unset=False)
+        return debt_response(use_case.execute(user.id, values, idempotency_key))
 
     @router.get(f"/{item}", response_model=DebtResponse)
-    def get(debt_id: ItemId, service: UseCases, user: CurrentUser) -> dict[str, object]:
-        with liability_errors():
-            debt = load_scoped(service, user.id, debt_id, scope)
-            return full_debt_response(service, user.id, debt)
+    def get(debt: ScopedDebt, use_case: GetDebtDetailDep, user: CurrentUser) -> dict[str, object]:
+        return debt_response(use_case.execute(user.id, debt))
 
     @router.patch(f"/{item}", response_model=DebtResponse)
     def update(
-        debt_id: ItemId,
-        payload: DebtUpdate,
-        service: UseCases,
-        user: CurrentUser,
+        debt: ScopedDebt, payload: DebtUpdate, use_case: UpdateDebtDep, user: CurrentUser
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            debt = service.update_debt(user.id, debt_id, payload.model_dump(exclude_unset=True))
-            return full_debt_response(service, user.id, debt)
+        values = payload.model_dump(exclude_unset=True)
+        return debt_response(use_case.execute(user.id, debt.id, values))
 
-    @router.post(f"/{item}/archive", status_code=204)
-    def archive(debt_id: ItemId, service: UseCases, user: CurrentUser) -> Response:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            service.archive_debt(user.id, debt_id)
-            return Response(status_code=204)
+    @router.post(f"/{item}/archive", status_code=status.HTTP_204_NO_CONTENT)
+    def archive(debt: ScopedDebt, use_case: ArchiveDebtDep, user: CurrentUser) -> Response:
+        use_case.execute(user.id, debt.id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @router.get(f"/{item}/cycles")
-    def list_cycles(debt_id: ItemId, service: UseCases, user: CurrentUser) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            return {"items": [cycle_response(c) for c in service.cycles(user.id, debt_id)]}
+    def list_cycles(
+        debt: ScopedDebt, use_case: ListCyclesDep, user: CurrentUser
+    ) -> dict[str, object]:
+        return {"items": [cycle_response(c) for c in use_case.execute(user.id, debt.id)]}
 
     @router.get(f"/{item}/cycles/current")
     def current_cycle(
-        debt_id: ItemId, service: UseCases, user: CurrentUser
+        debt: ScopedDebt, use_case: GetCurrentCycleDep, user: CurrentUser
     ) -> dict[str, object] | None:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            return cycle_response(service.current_cycle(user.id, debt_id))
+        return cycle_response(use_case.execute(user.id, debt.id))
 
-    @router.post(f"/{item}/payments", status_code=201, response_model=PaymentResponse)
+    @router.post(
+        f"/{item}/payments", status_code=status.HTTP_201_CREATED, response_model=PaymentResponse
+    )
     def register_payment(
-        debt_id: ItemId,
+        debt: ScopedDebt,
         payload: PaymentCreate,
-        service: UseCases,
+        use_case: RegisterPaymentDep,
         user: CurrentUser,
         idempotency_key: IdempotencyKey,
         cycle_id: Annotated[UUID | None, Query()] = None,
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            selected_cycle_id = cycle_id or service.current_cycle_id(user.id, debt_id)
-            result = service.register_payment(
-                user.id, debt_id, selected_cycle_id, payload.model_dump(), idempotency_key
-            )
-            return payment_response(result)
+        result = use_case.execute(user.id, debt.id, cycle_id, payload.model_dump(), idempotency_key)
+        return payment_response(result)
 
     @router.get(f"/{item}/payments")
     def list_payments(
-        debt_id: ItemId,
-        service: UseCases,
-        user: CurrentUser,
-        cycle_id: UUID | None = None,
+        debt: ScopedDebt, use_case: ListPaymentsDep, user: CurrentUser, cycle_id: UUID | None = None
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            results = service.payments(user.id, debt_id, cycle_id)
-            return {"items": [payment_response(p) for p in results]}
+        results = use_case.execute(user.id, debt.id, cycle_id)
+        return {"items": [payment_response(p) for p in results]}
 
     @router.patch(f"/{item}/payments/{{payment_id}}", response_model=PaymentResponse)
     def update_payment(
-        debt_id: ItemId,
+        debt: ScopedDebt,
         payment_id: UUID,
         payload: PaymentUpdate,
-        service: UseCases,
+        use_case: UpdatePaymentDep,
         user: CurrentUser,
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            result = service.update_payment(
-                user.id, debt_id, payment_id, payload.model_dump(exclude_unset=True)
-            )
-            return payment_response(result)
+        values = payload.model_dump(exclude_unset=True)
+        return payment_response(use_case.execute(user.id, debt.id, payment_id, values))
 
-    @router.post(f"/{item}/payments/{{payment_id}}/void", status_code=204)
+    @router.post(f"/{item}/payments/{{payment_id}}/void", status_code=status.HTTP_204_NO_CONTENT)
     def void_payment(
-        debt_id: ItemId,
+        debt: ScopedDebt,
         payment_id: UUID,
         payload: VoidPaymentRequest,
-        service: UseCases,
+        use_case: VoidPaymentDep,
         user: CurrentUser,
     ) -> Response:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            service.void_payment(user.id, debt_id, payment_id, payload.reason)
-            return Response(status_code=204)
+        use_case.execute(user.id, debt.id, payment_id, payload.reason)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @router.post(f"/{item}/credit-balance/apply")
     def apply_credit_balance(
-        debt_id: ItemId,
+        debt: ScopedDebt,
         payload: CreditBalanceApply,
         cycle_id: UUID,
-        service: UseCases,
+        use_case: ApplyCreditBalanceDep,
         user: CurrentUser,
         idempotency_key: IdempotencyKey,
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            result = service.apply_credit_balance(
-                user.id, debt_id, cycle_id, payload.amount, idempotency_key
-            )
-            return cycle_response(result) or {}
+        result = use_case.execute(user.id, debt.id, cycle_id, payload.amount, idempotency_key)
+        return cycle_response(result) or {}
 
     @router.get(f"/{item}/payment-calendar")
     def payment_calendar(
-        debt_id: ItemId, service: UseCases, user: CurrentUser
+        debt: ScopedDebt, use_case: GetDebtDetailDep, user: CurrentUser
     ) -> dict[str, object]:
-        with liability_errors():
-            debt = load_scoped(service, user.id, debt_id, scope)
-            cycle = service.current_cycle(user.id, debt_id)
-            today = SystemClock().today(debt.timezone)
-            statement = (
-                next_statement_date(today, debt.statement_day) if debt.statement_day else None
-            )
-            due_date = cycle.due_date if cycle else debt.next_due_date
-            return {
-                "statement_date": statement,
-                "due_date": due_date,
-                "days_until_statement": (statement - today).days if statement else None,
-                "days_until_due": (due_date - today).days if due_date else None,
-            }
+        detail = use_case.execute(user.id, debt)
+        return {
+            "statement_date": detail.next_statement_date,
+            "due_date": detail.next_due_date,
+            "days_until_statement": detail.days_until_statement,
+            "days_until_due": detail.days_until_due,
+        }
 
     @router.get(f"/{item}/reminder-settings")
     def get_reminder_settings(
-        debt_id: ItemId, service: UseCases, user: CurrentUser
+        debt: ScopedDebt, use_case: GetReminderSettingsDep, user: CurrentUser
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            return service.reminder_settings(user.id, debt_id)
+        return use_case.execute(user.id, debt.id)
 
     @router.put(f"/{item}/reminder-settings")
     def update_reminder_settings(
-        debt_id: ItemId,
+        debt: ScopedDebt,
         payload: ReminderSettingsInput,
-        service: UseCases,
+        use_case: SaveReminderSettingsDep,
         user: CurrentUser,
     ) -> dict[str, object]:
-        with liability_errors():
-            load_scoped(service, user.id, debt_id, scope)
-            return service.save_reminder_settings(user.id, debt_id, payload.model_dump())
+        return use_case.execute(user.id, debt.id, payload.model_dump())
+
+
+def statement_input(payload: StatementCapture) -> StatementInput:
+    return StatementInput(
+        payload.statement_balance, payload.minimum_payment, payload.no_interest_payment
+    )

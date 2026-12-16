@@ -1,5 +1,5 @@
-from app.modules.liabilities.application.dto import DebtData, PaymentData
-from app.modules.liabilities.infrastructure.persistence.models import DebtPaymentRecord, DebtRecord
+from app.modules.liabilities.domain.entities import DebtData, PaymentData
+from app.modules.liabilities.infrastructure.models import DebtPaymentRecord, DebtRecord
 
 
 def debt_to_data(record: DebtRecord) -> DebtData:

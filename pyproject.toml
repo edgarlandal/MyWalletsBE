@@ -37,10 +37,13 @@ include = ["app*"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+extend-exclude = ["*.md"]  # no reescribir los ejemplos de AGENTS.md y otras guías
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "ARG", "PL", "RUF", "ASYNC", "S", "T20", "TID", "FAST"]
-ignore = ["PLR0913"]
+# PLR0917 es la variante posicional de PLR0913 (ignorada por AGENTS.md): firmas de puertos y
+# endpoints FastAPI con varios parámetros inyectados.
+ignore = ["PLR0913", "PLR0917"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"

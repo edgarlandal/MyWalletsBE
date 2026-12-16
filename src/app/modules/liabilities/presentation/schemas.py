@@ -10,6 +10,10 @@ LoanKindInput = Literal["personal_loan", "auto_loan", "mortgage", "other"]
 RateUnitInput = Literal["annual", "monthly", "daily"]
 RateTypeInput = Literal["nominal", "effective"]
 
+LAST_FOUR_LENGTH = 4
+FIRST_PRINTABLE_CODEPOINT = 32
+MAX_OFFSET_DAYS = 31
+
 
 class DebtCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -48,14 +52,14 @@ class DebtCreate(BaseModel):
     @classmethod
     def clean_name(cls, value: str) -> str:
         value = value.strip()
-        if not value or any(ord(character) < 32 for character in value):
+        if not value or any(ord(character) < FIRST_PRINTABLE_CODEPOINT for character in value):
             raise ValueError("El nombre debe ser texto válido")
         return value
 
     @field_validator("last_four_digits")
     @classmethod
     def validate_last_four(cls, value: str | None) -> str | None:
-        if value is not None and (len(value) != 4 or not value.isdigit()):
+        if value is not None and (len(value) != LAST_FOUR_LENGTH or not value.isdigit()):
             raise ValueError("Los últimos dígitos deben ser exactamente cuatro números")
         return value
 
@@ -144,7 +148,7 @@ class DebtUpdate(BaseModel):
     @field_validator("last_four_digits")
     @classmethod
     def validate_last_four(cls, value: str | None) -> str | None:
-        if value is not None and (len(value) != 4 or not value.isdigit()):
+        if value is not None and (len(value) != LAST_FOUR_LENGTH or not value.isdigit()):
             raise ValueError("Los últimos dígitos deben ser exactamente cuatro números")
         return value
 
@@ -208,7 +212,9 @@ class ReminderSettingsInput(BaseModel):
     @field_validator("statement_offsets", "due_offsets")
     @classmethod
     def validate_offsets(cls, values: list[int]) -> list[int]:
-        if any(value < 0 or value > 31 for value in values) or len(set(values)) != len(values):
+        if any(value < 0 or value > MAX_OFFSET_DAYS for value in values) or len(set(values)) != len(
+            values
+        ):
             raise ValueError("Los días de anticipación deben ser únicos y estar entre 0 y 31")
         return values
 

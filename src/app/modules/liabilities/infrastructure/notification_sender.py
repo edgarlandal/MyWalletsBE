@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.liabilities.infrastructure.persistence.models import DebtNotificationRecord
+from app.modules.liabilities.infrastructure.models import DebtNotificationRecord
 
 
 class InAppNotificationSender:

@@ -22,7 +22,7 @@ from app.modules.finance.infrastructure.repositories import (
 )
 
 
-def record_liability_payment(  # noqa: PLR0917  # firma posicional usada por liabilities
+def record_liability_payment(
     db: Session, user_id: UUID, account_id: UUID, amount: Decimal, paid_on: date, debt_name: str
 ) -> None:
     """Debita atómicamente una cuenta propia y registra el pago de deuda."""
@@ -31,7 +31,7 @@ def record_liability_payment(  # noqa: PLR0917  # firma posicional usada por lia
     ).execute(LiabilityPaymentInput(user_id, account_id, amount, paid_on, debt_name))
 
 
-def reverse_liability_payment(  # noqa: PLR0917  # firma posicional usada por liabilities
+def reverse_liability_payment(
     db: Session, user_id: UUID, account_id: UUID, amount: Decimal, paid_on: date, debt_name: str
 ) -> None:
     """Devuelve fondos a la cuenta tras anular un pago de deuda."""

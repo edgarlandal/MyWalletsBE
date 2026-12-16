@@ -4,6 +4,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 import pytest
+from tests.fakes import FakeUnitOfWork
 from tests.unit.modules.liabilities.test_use_cases import (
     DEBT_ID,
     USER_ID,
@@ -11,9 +12,10 @@ from tests.unit.modules.liabilities.test_use_cases import (
     FixedClock,
 )
 
-from app.modules.liabilities.application.use_cases import LiabilityUseCases
+from app.modules.liabilities.application.use_cases.create_debt import CreateDebtUseCase
+from app.modules.liabilities.application.use_cases.update_debt import UpdateDebtUseCase
 from app.modules.liabilities.domain.debt import validate_monthly_payment
-from app.modules.liabilities.domain.errors import LiabilityValidationError
+from app.modules.liabilities.domain.exceptions import LiabilityValidationError
 
 
 @pytest.mark.parametrize(
@@ -46,6 +48,9 @@ class RecordingRepository(FakeRepository):
         self.updated = values
         return self.debt
 
+    def get_current_cycle(self, user_id, debt, today):
+        return None
+
 
 def card_values(**overrides: object) -> dict[str, object]:
     values: dict[str, object] = {
@@ -61,29 +66,29 @@ def card_values(**overrides: object) -> dict[str, object]:
 
 def test_create_debt_rejects_monthly_payment_above_total_debt():
     repository = RecordingRepository()
-    service = LiabilityUseCases(repository, FixedClock())
+    service = CreateDebtUseCase(repository, FixedClock(), FakeUnitOfWork())
 
     with pytest.raises(LiabilityValidationError, match="pago mensual"):
-        service.create_debt(USER_ID, card_values(monthly_payment=Decimal("1000.01")), "key-12345")
+        service.execute(USER_ID, card_values(monthly_payment=Decimal("1000.01")), "key-12345")
 
     assert repository.created is None
 
 
 def test_create_debt_accepts_monthly_payment_within_total_debt():
     repository = RecordingRepository()
-    service = LiabilityUseCases(repository, FixedClock())
+    service = CreateDebtUseCase(repository, FixedClock(), FakeUnitOfWork())
 
-    service.create_debt(USER_ID, card_values(), "key-12345")
+    service.execute(USER_ID, card_values(), "key-12345")
 
     assert repository.created is not None
 
 
 def test_update_monthly_payment_above_total_debt_is_rejected():
     repository = RecordingRepository()
-    service = LiabilityUseCases(repository, FixedClock())
+    service = UpdateDebtUseCase(repository, FixedClock(), FakeUnitOfWork())
 
     with pytest.raises(LiabilityValidationError, match="pago mensual"):
-        service.update_debt(USER_ID, DEBT_ID, {"monthly_payment": Decimal("1000.01")})
+        service.execute(USER_ID, DEBT_ID, {"monthly_payment": Decimal("1000.01")})
 
     assert repository.updated is None
 
@@ -94,10 +99,10 @@ def test_update_unrelated_field_ignores_stale_monthly_payment():
     repository.debt = replace(
         repository.debt, current_balance=Decimal("100"), monthly_payment=Decimal("500")
     )
-    service = LiabilityUseCases(repository, FixedClock())
+    service = UpdateDebtUseCase(repository, FixedClock(), FakeUnitOfWork())
 
     # Act
-    service.update_debt(USER_ID, DEBT_ID, {"name": "NU Oro"})
+    service.execute(USER_ID, DEBT_ID, {"name": "NU Oro"})
 
     # Assert
     assert repository.updated == {"name": "NU Oro"}
