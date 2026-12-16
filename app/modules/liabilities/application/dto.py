@@ -32,7 +32,7 @@ class DebtData:
     cat: Decimal | None
     term_months: int | None
     amortization_method: str | None
-    installment_amount: Decimal | None
+    monthly_payment: Decimal
     payments_made: int
     start_date: date | None
     next_due_date: date | None

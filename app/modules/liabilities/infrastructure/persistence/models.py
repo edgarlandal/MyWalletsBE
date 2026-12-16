@@ -28,6 +28,7 @@ class DebtRecord(Base):
             "current_balance >= 0 AND credit_balance >= 0", name="ck_debts_nonnegative_balances"
         ),
         CheckConstraint("credit_limit IS NULL OR credit_limit > 0", name="ck_debts_positive_limit"),
+        CheckConstraint("monthly_payment >= 0", name="ck_debts_monthly_payment"),
         CheckConstraint(
             "statement_day IS NULL OR statement_day BETWEEN 1 AND 31", name="ck_debts_statement_day"
         ),
@@ -71,7 +72,7 @@ class DebtRecord(Base):
     cat: Mapped[Decimal | None] = mapped_column(Numeric(12, 8), nullable=True)
     term_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     amortization_method: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    installment_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    monthly_payment: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     payments_made: Mapped[int] = mapped_column(Integer, default=0)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     next_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)

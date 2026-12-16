@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DebtKindInput = Literal["credit_card", "personal_loan", "auto_loan", "mortgage", "other"]
+LoanKindInput = Literal["personal_loan", "auto_loan", "mortgage", "other"]
 RateUnitInput = Literal["annual", "monthly", "daily"]
 RateTypeInput = Literal["nominal", "effective"]
 
@@ -37,7 +38,7 @@ class DebtCreate(BaseModel):
     cat: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=8)
     term_months: int | None = Field(default=None, gt=0, le=600)
     amortization_method: Literal["fixed_payment", "straight_line"] | None = None
-    installment_amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    monthly_payment: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
     payments_made: int = Field(default=0, ge=0)
     start_date: date | None = None
     next_due_date: date | None = None
@@ -96,6 +97,18 @@ class DebtCreate(BaseModel):
         return self
 
 
+class CardCreate(DebtCreate):
+    """Alta de tarjeta de crédito: el tipo es fijo."""
+
+    kind: Literal["credit_card"] = "credit_card"
+
+
+class LoanCreate(DebtCreate):
+    """Alta de préstamo o deuda no revolvente."""
+
+    kind: LoanKindInput
+
+
 class DebtUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -105,6 +118,7 @@ class DebtUpdate(BaseModel):
     credit_limit: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     original_amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     current_balance: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    monthly_payment: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     statement_day: int | None = Field(default=None, ge=1, le=31)
     due_day: int | None = Field(default=None, ge=1, le=31)
     notes: str | None = Field(default=None, max_length=1000)
@@ -122,6 +136,9 @@ class DebtUpdate(BaseModel):
         values = self.model_fields_set - {"expected_version"}
         if not values:
             raise ValueError("Indica al menos un campo para actualizar")
+        for field in ("current_balance", "monthly_payment"):
+            if field in values and getattr(self, field) is None:
+                raise ValueError(f"{field} no puede ser null")
         return self
 
     @field_validator("last_four_digits")
@@ -207,6 +224,7 @@ class DebtResponse(BaseModel):
     credit_limit: Decimal | None
     original_amount: Decimal | None
     current_balance: Decimal
+    monthly_payment: Decimal
     available_credit: Decimal | None
     credit_utilization: Decimal | None
     credit_balance: Decimal

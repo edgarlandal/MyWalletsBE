@@ -38,6 +38,14 @@ class Rate:
             raise ValueError("La vigencia de la tasa no es válida")
 
 
+def validate_monthly_payment(total_debt: Decimal, monthly_payment: Decimal) -> None:
+    """V2: el pago mensual no es negativo ni supera la deuda total."""
+    if monthly_payment < 0:
+        raise ValueError("El pago mensual no puede ser negativo")
+    if monthly_payment > total_debt:
+        raise ValueError("El pago mensual no puede superar la deuda total")
+
+
 @dataclass(frozen=True, slots=True)
 class DebtProfile:
     name: str

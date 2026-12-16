@@ -30,7 +30,7 @@ def debt_to_data(record: DebtRecord) -> DebtData:
         cat=record.cat,
         term_months=record.term_months,
         amortization_method=record.amortization_method,
-        installment_amount=record.installment_amount,
+        monthly_payment=record.monthly_payment,
         payments_made=record.payments_made,
         start_date=record.start_date,
         next_due_date=record.next_due_date,

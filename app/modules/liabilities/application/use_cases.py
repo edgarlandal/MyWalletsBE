@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections.abc import Collection
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
@@ -13,7 +14,14 @@ from app.modules.liabilities.application.dto import (
     PaymentData,
 )
 from app.modules.liabilities.application.ports import Clock, LiabilityRepository
-from app.modules.liabilities.domain.debt import DebtKind, DebtProfile, Rate, RateType, RateUnit
+from app.modules.liabilities.domain.debt import (
+    DebtKind,
+    DebtProfile,
+    Rate,
+    RateType,
+    RateUnit,
+    validate_monthly_payment,
+)
 from app.modules.liabilities.domain.errors import (
     LiabilityConflict,
     LiabilityNotFound,
@@ -29,9 +37,14 @@ class LiabilityUseCases:
         self._clock = clock
 
     def list_debts(
-        self, user_id: UUID, kind: str | None, status: str | None, limit: int, offset: int
+        self,
+        user_id: UUID,
+        kinds: Collection[str] | None,
+        status: str | None,
+        limit: int,
+        offset: int,
     ) -> tuple[list[DebtData], int]:
-        return self._repository.list_debts(user_id, kind, status, limit, offset)
+        return self._repository.list_debts(user_id, kinds, status, limit, offset)
 
     def get_debt(self, user_id: UUID, debt_id: UUID) -> DebtData:
         debt = self._repository.get_debt(user_id, debt_id)
@@ -59,6 +72,10 @@ class LiabilityUseCases:
                 else None,
                 Decimal(str(values.get("credit_balance", "0"))),
                 bool(values["revolving"]),
+            )
+            validate_monthly_payment(
+                Decimal(str(values.get("current_balance", "0"))),
+                Decimal(str(values.get("monthly_payment", "0"))),
             )
         except ValueError as exc:
             raise LiabilityValidationError(str(exc)) from exc
@@ -102,6 +119,13 @@ class LiabilityUseCases:
                     Decimal(str(merged["credit_balance"])),
                     bool(merged["revolving"]),
                 )
+                # Solo al tocar saldo o pago mensual: los abonos pueden dejar la deuda
+                # por debajo del pago mensual y eso no debe bloquear otras ediciones.
+                if values.keys() & {"current_balance", "monthly_payment"}:
+                    validate_monthly_payment(
+                        Decimal(str(merged["current_balance"])),
+                        Decimal(str(merged["monthly_payment"])),
+                    )
             except ValueError as exc:
                 raise LiabilityValidationError(str(exc)) from exc
         updated = self._repository.update_debt(user_id, debt_id, values)

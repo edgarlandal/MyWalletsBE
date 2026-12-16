@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -41,11 +42,16 @@ class SqlAlchemyLiabilityRepository:
         self._session = session
 
     def list_debts(
-        self, user_id: UUID, kind: str | None, status: str | None, limit: int, offset: int
+        self,
+        user_id: UUID,
+        kinds: Collection[str] | None,
+        status: str | None,
+        limit: int,
+        offset: int,
     ) -> tuple[list[DebtData], int]:
         query = select(DebtRecord).where(DebtRecord.user_id == user_id)
-        if kind:
-            query = query.where(DebtRecord.kind == kind)
+        if kinds:
+            query = query.where(DebtRecord.kind.in_(list(kinds)))
         if status:
             query = query.where(DebtRecord.status == status)
         total = self._session.scalar(select(func.count()).select_from(query.subquery())) or 0

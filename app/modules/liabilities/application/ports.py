@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
@@ -13,7 +14,12 @@ from app.modules.liabilities.application.dto import (
 
 class LiabilityRepository(Protocol):
     def list_debts(
-        self, user_id: UUID, kind: str | None, status: str | None, limit: int, offset: int
+        self,
+        user_id: UUID,
+        kinds: Collection[str] | None,
+        status: str | None,
+        limit: int,
+        offset: int,
     ) -> tuple[list[DebtData], int]: ...
     def get_debt(self, user_id: UUID, debt_id: UUID, lock: bool = False) -> DebtData | None: ...
     def create_debt(

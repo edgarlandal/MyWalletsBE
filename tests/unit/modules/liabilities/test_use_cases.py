@@ -45,7 +45,7 @@ def debt_data() -> DebtData:
         cat=None,
         term_months=None,
         amortization_method=None,
-        installment_amount=None,
+        monthly_payment=Decimal("0"),
         payments_made=0,
         start_date=None,
         next_due_date=None,
