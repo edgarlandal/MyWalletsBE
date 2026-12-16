@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.modules.finance.public import record_liability_payment, reverse_liability_payment
+from app.modules.finance.public_api import record_liability_payment, reverse_liability_payment
 from app.modules.liabilities.application.dto import (
     CycleData,
     DebtData,

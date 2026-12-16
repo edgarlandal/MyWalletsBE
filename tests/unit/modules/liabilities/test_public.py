@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.modules.identity import models as identity_models  # noqa: F401
+from app.modules.identity.infrastructure import models as identity_models  # noqa: F401
 from app.modules.liabilities import public
 from app.modules.liabilities.infrastructure.persistence.models import DebtAuditRecord, DebtRecord
 from app.shared.infrastructure.base_model import Base

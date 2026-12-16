@@ -5,6 +5,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+FIRST_PRINTABLE_CODEPOINT = 32
+
+
+def clean_text(value: str) -> str:
+    normalized = value.strip()
+    if not normalized or any(ord(char) < FIRST_PRINTABLE_CODEPOINT for char in normalized):
+        raise ValueError("El valor debe contener texto válido")
+    return normalized
+
 
 class AccountCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -18,10 +27,7 @@ class AccountCreate(BaseModel):
     @field_validator("name", "product_type")
     @classmethod
     def normalize_text(cls, value: str) -> str:
-        normalized = value.strip()
-        if not normalized or any(ord(character) < 32 for character in normalized):
-            raise ValueError("El valor debe contener texto válido")
-        return normalized
+        return clean_text(value)
 
 
 class AccountUpdate(BaseModel):
@@ -40,10 +46,7 @@ class AccountUpdate(BaseModel):
     def normalize_text(cls, value: str | None) -> str | None:
         if value is None:
             return value
-        normalized = value.strip()
-        if not normalized or any(ord(character) < 32 for character in normalized):
-            raise ValueError("El valor debe contener texto válido")
-        return normalized
+        return clean_text(value)
 
     @model_validator(mode="after")
     def validate_patch(self) -> "AccountUpdate":
@@ -67,11 +70,15 @@ class AccountResponse(BaseModel):
 
 
 class BalanceAdjustment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     note: str = Field(min_length=1, max_length=240)
 
 
 class TransactionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     account_id: UUID
     kind: Literal["income", "expense", "interest", "fee", "adjustment"]
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
@@ -100,3 +107,10 @@ class YieldResponse(BaseModel):
     period_days: int
     estimated_yield: Decimal
     disclaimer: str = "Estimación informativa, no representa un abono confirmado."
+
+
+class DashboardResponse(BaseModel):
+    currency: str
+    account_count: str
+    cash_balance: str
+    estimated_daily_yield: str

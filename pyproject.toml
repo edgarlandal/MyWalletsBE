@@ -46,7 +46,7 @@ ignore = ["PLR0913"]
 ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "PLR2004"]
+"tests/**" = ["S101", "PLR2004", "S105", "S106", "ARG002"]  # contraseñas falsas; fakes que implementan interfaces
 "migrations/versions/**" = ["E501"]
 
 [tool.mypy]
@@ -56,7 +56,8 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
+addopts = "--import-mode=importlib"
 
 [tool.importlinter]
 root_package = "app"
@@ -66,16 +67,32 @@ include_external_packages = true
 name = "Capas de Clean Architecture por módulo"
 type = "layers"
 layers = ["presentation", "infrastructure", "application", "domain"]
-containers = ["app.modules.liabilities"]
+containers = ["app.modules.identity", "app.modules.finance", "app.modules.liabilities"]
 
 [[tool.importlinter.contracts]]
 name = "El dominio no depende de frameworks"
 type = "forbidden"
-source_modules = ["app.modules.liabilities.domain"]
+source_modules = [
+    "app.modules.identity.domain",
+    "app.modules.finance.domain",
+    "app.modules.liabilities.domain",
+    "app.shared.domain",
+]
 forbidden_modules = ["fastapi", "sqlalchemy", "pydantic"]
 
 [[tool.importlinter.contracts]]
 name = "La aplicación no depende de frameworks"
 type = "forbidden"
-source_modules = ["app.modules.liabilities.application"]
+source_modules = [
+    "app.modules.identity.application",
+    "app.modules.finance.application",
+    "app.modules.liabilities.application",
+    "app.shared.application",
+]
 forbidden_modules = ["fastapi", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+name = "Módulos independientes (solo vía public_api)"
+type = "independence"
+modules = ["app.modules.identity", "app.modules.finance", "app.modules.liabilities"]
+ignore_imports = ["app.modules.** -> app.modules.*.public_api"]

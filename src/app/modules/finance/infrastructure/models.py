@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.shared.infrastructure.base_model import Base
 
 
-class Account(Base):
+class AccountModel(Base):
     __tablename__ = "accounts"
     __table_args__ = (Index("ix_accounts_user_active", "user_id", "is_archived"),)
 
@@ -28,7 +28,7 @@ class Account(Base):
     )
 
 
-class Transaction(Base):
+class TransactionModel(Base):
     __tablename__ = "transactions"
     __table_args__ = (Index("ix_transactions_user_date", "user_id", "effective_date"),)
 

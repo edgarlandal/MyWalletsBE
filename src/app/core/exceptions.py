@@ -6,6 +6,15 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.shared.domain.exceptions import (
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    PermissionDeniedError,
+    UnauthenticatedError,
+    ValidationError,
+)
+
 HTTP_CODES = {
     401: "unauthorized",
     403: "forbidden",
@@ -13,6 +22,15 @@ HTTP_CODES = {
     409: "conflict",
     422: "validation_error",
     429: "rate_limited",
+}
+
+
+DOMAIN_STATUS: dict[type[DomainError], int] = {
+    NotFoundError: 404,
+    ConflictError: 409,
+    ValidationError: 422,
+    PermissionDeniedError: 403,
+    UnauthenticatedError: 401,
 }
 
 
@@ -57,6 +75,13 @@ async def validation_error_response(
     )
 
 
+async def domain_error_response(request: Request, error: DomainError) -> JSONResponse:
+    status = next((code for kind, code in DOMAIN_STATUS.items() if isinstance(error, kind)), 400)
+    headers = {"WWW-Authenticate": "Bearer"} if isinstance(error, UnauthenticatedError) else None
+    return await http_error_response(request, HTTPException(status, error.message, headers))
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    app.exception_handler(DomainError)(domain_error_response)
     app.exception_handler(HTTPException)(http_error_response)
     app.exception_handler(RequestValidationError)(validation_error_response)

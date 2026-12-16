@@ -8,8 +8,8 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
-from app.modules.finance.router import router as finance_router
-from app.modules.identity.router import router as identity_router
+from app.modules.finance.presentation.router import router as finance_router
+from app.modules.identity.presentation.router import router as identity_router
 from app.modules.liabilities.presentation.cards_router import router as cards_router
 from app.modules.liabilities.presentation.debts_router import router as debts_router
 from app.modules.liabilities.presentation.router import internal_router as liability_internal_router

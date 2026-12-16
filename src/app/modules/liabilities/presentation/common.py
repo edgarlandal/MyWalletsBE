@@ -11,8 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Resp
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.modules.identity.models import User
-from app.modules.identity.router import current_user
+from app.modules.identity.public_api import CurrentUserDep
 from app.modules.liabilities.application.dto import CycleData, DebtData, PaymentData
 from app.modules.liabilities.application.use_cases import LiabilityUseCases
 from app.modules.liabilities.domain.calendar import next_statement_date
@@ -40,7 +39,7 @@ from app.modules.liabilities.presentation.schemas import (
 from app.shared.infrastructure.database import get_db
 
 DbSession = Annotated[Session, Depends(get_db)]
-CurrentUser = Annotated[User, Depends(current_user)]
+CurrentUser = CurrentUserDep
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
 
 

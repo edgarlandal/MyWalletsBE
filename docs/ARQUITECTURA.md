@@ -2,7 +2,7 @@
 
 ## Resumen
 
-El proyecto sigue Clean Architecture dentro de un monolito modular. FastAPI/SQLAlchemy/PostgreSQL son adaptadores externos; reglas de aplicación y dominio permanecen organizadas por módulo (`identity`, `finance`). El sistema usa persistencia síncrona para reducir complejidad operativa del MVP.
+El proyecto sigue Clean Architecture dentro de un monolito modular. FastAPI/SQLAlchemy/PostgreSQL son adaptadores externos; reglas de aplicación y dominio permanecen organizadas por módulo (`identity`, `finance`, `liabilities`), cada uno con capas `domain`, `application`, `infrastructure` y `presentation`, y un `public_api.py` como único punto de acceso para los demás módulos (ver `AGENTS.md`). El sistema usa persistencia síncrona para reducir complejidad operativa del MVP (desviación consciente de AGENTS.md, que pide async).
 
 ```text
 Cliente HTTP
