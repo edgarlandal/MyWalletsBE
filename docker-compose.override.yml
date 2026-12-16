@@ -1,0 +1,8 @@
+services:
+  api:
+    volumes:
+      - ./src:/app/src
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+  db:
+    ports:
+      - "5432:5432"

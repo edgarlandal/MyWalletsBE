@@ -4,16 +4,16 @@ from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-
-from app.modules.liabilities.application.use_cases import LiabilityUseCases
-from app.modules.liabilities.domain.debt import validate_monthly_payment
-from app.modules.liabilities.domain.errors import LiabilityValidationError
 from tests.unit.modules.liabilities.test_use_cases import (
     DEBT_ID,
     USER_ID,
     FakeRepository,
     FixedClock,
 )
+
+from app.modules.liabilities.application.use_cases import LiabilityUseCases
+from app.modules.liabilities.domain.debt import validate_monthly_payment
+from app.modules.liabilities.domain.errors import LiabilityValidationError
 
 
 @pytest.mark.parametrize(

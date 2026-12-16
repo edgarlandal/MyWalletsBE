@@ -59,7 +59,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 1. La mutación de cuenta y alta del movimiento usan una sesión transaccional SQLAlchemy, pero requieren ampliar validaciones y auditoría para editar/anular movimientos y recalcular balances.
 2. Ajuste manual está representado como tipo de movimiento; un modelo dedicado de conciliación evitaría confundir saldo absoluto con delta.
 3. No hay manejo de idempotencia, doble asiento ni transferencias entre cuentas.
-4. `create_all` de desarrollo sirve para arranque local; los entornos desplegados deben usar exclusivamente migraciones.
+4. El esquema solo cambia vía Alembic (`migrations/`); no se usa `create_all` fuera de tests.
 5. Los valores JWT por defecto son para desarrollo; desplegar requiere secreto externo aleatorio y HTTPS.
 
 ## Evolución recomendada

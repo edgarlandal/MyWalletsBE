@@ -17,7 +17,7 @@ Backend inicial para finanzas personales, basado en los requerimientos del archi
 2. Ejecuta `docker compose up --build -d`.
 3. La API queda en `http://localhost:8000`; OpenAPI en `/docs`.
 
-Para migraciones, ejecuta `docker compose exec api alembic upgrade head`. El arranque local en `APP_ENV=development` también crea las tablas como comodidad; producción debe aplicar migraciones explícitamente. Para desarrollo sin Docker, instala `pip install -e '.[dev]'`, configura `DATABASE_URL` y ejecuta `uvicorn app.main:app --reload`.
+El contenedor `api` aplica `alembic upgrade head` al arrancar (`make migrate` para re-aplicar). Para desarrollo sin Docker: `uv sync`, copia `.env.example` a `.env` con `DATABASE_URL` apuntando a `localhost`, `uv run alembic upgrade head` y `uv run uvicorn app.main:app --reload --app-dir src`.
 
 ## Rutas disponibles
 
@@ -39,4 +39,4 @@ El MVP usa JWT bearer y Argon2id. Para despliegue público hacen falta verificac
 
 ## Calidad
 
-Dependencias de desarrollo: `pip install -e '.[dev]'`; formateo/lint: `ruff check .` y `ruff format .`; pruebas: `pytest`. La validación en PostgreSQL requiere el servicio `db` activo.
+Dependencias de desarrollo: `uv sync`; antes de cada commit ejecuta `make check` (estructura, ruff, mypy, import-linter y pytest con cobertura). La validación en PostgreSQL requiere el servicio `db` activo.
