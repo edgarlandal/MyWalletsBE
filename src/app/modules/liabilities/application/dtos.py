@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from app.shared.domain.amortization import Installment
 from app.modules.liabilities.domain.entities import CycleData, DebtData
+from app.shared.domain.amortization import Installment
 
 
 @dataclass(frozen=True, slots=True)

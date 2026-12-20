@@ -16,6 +16,7 @@ from app.modules.liabilities.presentation.router import internal_router as liabi
 from app.modules.liabilities.presentation.router import (
     notification_router as liability_notification_router,
 )
+from app.modules.monthly_payments.presentation.router import router as monthly_payments_router
 from app.shared.infrastructure.database import engine
 
 settings = get_settings()
@@ -43,6 +44,7 @@ app.include_router(cards_router, prefix=settings.api_v1_prefix)
 app.include_router(debts_router, prefix=settings.api_v1_prefix)
 app.include_router(liability_notification_router, prefix=settings.api_v1_prefix)
 app.include_router(liability_internal_router, prefix=settings.api_v1_prefix)
+app.include_router(monthly_payments_router, prefix=settings.api_v1_prefix)
 
 
 @app.middleware("http")

@@ -70,7 +70,7 @@ include_external_packages = true
 name = "Capas de Clean Architecture por módulo"
 type = "layers"
 layers = ["presentation", "infrastructure", "application", "domain"]
-containers = ["app.modules.identity", "app.modules.finance", "app.modules.liabilities"]
+containers = ["app.modules.identity", "app.modules.finance", "app.modules.liabilities", "app.modules.monthly_payments"]
 
 [[tool.importlinter.contracts]]
 name = "El dominio no depende de frameworks"
@@ -79,6 +79,7 @@ source_modules = [
     "app.modules.identity.domain",
     "app.modules.finance.domain",
     "app.modules.liabilities.domain",
+    "app.modules.monthly_payments.domain",
     "app.shared.domain",
 ]
 forbidden_modules = ["fastapi", "sqlalchemy", "pydantic"]
@@ -90,6 +91,7 @@ source_modules = [
     "app.modules.identity.application",
     "app.modules.finance.application",
     "app.modules.liabilities.application",
+    "app.modules.monthly_payments.application",
     "app.shared.application",
 ]
 forbidden_modules = ["fastapi", "sqlalchemy"]
@@ -97,5 +99,5 @@ forbidden_modules = ["fastapi", "sqlalchemy"]
 [[tool.importlinter.contracts]]
 name = "Módulos independientes (solo vía public_api)"
 type = "independence"
-modules = ["app.modules.identity", "app.modules.finance", "app.modules.liabilities"]
+modules = ["app.modules.identity", "app.modules.finance", "app.modules.liabilities", "app.modules.monthly_payments"]
 ignore_imports = ["app.modules.** -> app.modules.*.public_api"]
