@@ -91,6 +91,16 @@ def set_monthly_payment(
     return _snapshot(record)
 
 
+def list_debt_names(session: Session, user_id: UUID) -> dict[UUID, str]:
+    """Nombres de las deudas no archivadas del usuario, para mostrarlas en otros módulos."""
+    rows = session.execute(
+        select(DebtRecord.id, DebtRecord.name).where(
+            DebtRecord.user_id == user_id, DebtRecord.status != "archived"
+        )
+    )
+    return {row.id: row.name for row in rows}
+
+
 def _locked(session: Session, user_id: UUID, debt_id: UUID) -> DebtRecord:
     # Liquidada (settled) sigue siendo utilizable: una compra nueva la reactiva.
     record = session.scalar(

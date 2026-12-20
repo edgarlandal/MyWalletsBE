@@ -11,6 +11,9 @@ from app.modules.identity.infrastructure import models as identity_models  # noq
 from app.modules.liabilities.infrastructure import (  # noqa: F401
     models as liabilities_models,
 )
+from app.modules.monthly_payments.infrastructure import (  # noqa: F401
+    models as monthly_payments_models,
+)
 from app.shared.infrastructure.base_model import Base
 
 config = context.config
