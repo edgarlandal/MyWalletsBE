@@ -51,6 +51,7 @@ class MonthlyPaymentPlanModel(Base):
     charge_type: Mapped[str | None] = mapped_column(String(8), nullable=True)
     charge_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")
+    monthly_applied: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, onupdate=_now
@@ -88,4 +89,6 @@ class MonthlyPaymentInstallmentModel(Base):
     paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Sin FK: la cuenta vive en Mi dinero y solo se toca vía su public_api.
     source_account_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    debt_applied: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
+    monthly_applied: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     plan: Mapped[MonthlyPaymentPlanModel] = relationship(back_populates="installments")

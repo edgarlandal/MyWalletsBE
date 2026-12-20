@@ -121,3 +121,19 @@ def test_get_plan_other_user_raises_not_found(ctx):
     assert GetPlanUseCase(repo).execute(USER_ID, plan.id) is plan
     with pytest.raises(MonthlyPaymentNotFoundError):
         GetPlanUseCase(repo).execute(OTHER_USER_ID, plan.id)
+
+
+def test_calendar_partial_payment_counts_only_what_was_paid(ctx):
+    repo, debts, uow, purchase = ctx
+    plan = purchase("600", 1)
+    PayInstallmentUseCase(repo, debts, FakeAccountGateway(), uow, FixedClock()).execute(
+        PaymentInput(USER_ID, plan.installments[0].id, TODAY, Decimal("100"))
+    )
+
+    january = GetCalendarUseCase(repo, debts).execute(USER_ID, JANUARY, JANUARY, None)[0]
+
+    assert (january.total, january.paid, january.pending) == (
+        Decimal("600.00"),
+        Decimal("100"),
+        Decimal("500.00"),
+    )

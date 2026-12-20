@@ -51,7 +51,10 @@ def purchase_amounts(
     if method is InterestMethod.FLAT:
         return split_evenly(principal + principal * rate * term, term)
     schedule, _ = calculate_amortization(principal, rate, term, _ANY_DUE_DATE, "fixed_payment")
-    return [row.payment for row in schedule]
+    amounts = [row.payment for row in schedule]
+    # La cuota redondeada puede dejar capital sin cubrir: el último renglón lo liquida.
+    amounts[-1] += schedule[-1].remaining_balance
+    return amounts
 
 
 def deferral_charge(principal: Decimal, charge_type: ChargeType, value: Decimal) -> Decimal:

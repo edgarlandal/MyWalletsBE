@@ -1,8 +1,11 @@
 from decimal import Decimal
 
-from app.modules.monthly_payments.application.dtos import MonthPaymentInput
+from app.modules.monthly_payments.application.dtos import MonthPaymentInput, SettleInput
 from app.modules.monthly_payments.application.ports import AccountGateway, Clock, DebtGateway
-from app.modules.monthly_payments.application.services import adjust_debt, ensure_not_future
+from app.modules.monthly_payments.application.services import (
+    ensure_not_future,
+    settle_installment,
+)
 from app.modules.monthly_payments.domain.entities import Plan, PlanStatus
 from app.modules.monthly_payments.domain.exceptions import MonthlyPaymentConflictError
 from app.modules.monthly_payments.domain.months import month_start
@@ -31,21 +34,16 @@ class PayMonthUseCase:
         ensure_not_future(data.paid_on, self._clock)
         month = month_start(data.month)
         with self._uow:
+            # Bloquea la deuda antes de leer planes: serializa con los demás cambios.
             self._debts.get_for_update(data.user_id, data.debt_id)
             plans = self._repository.list_plans(data.user_id, data.debt_id, PlanStatus.ACTIVE)
             touched = [plan for plan in plans if plan.pending_in(month)]
             if not touched:
                 raise MonthlyPaymentConflictError("No hay mensualidades pendientes en ese mes")
-            total = Decimal("0")
-            released = Decimal("0")
-            for plan in touched:
-                for installment in plan.pending_in(month):
-                    installment.pay(installment.amount, data.paid_on, data.source_account_id)
-                    total += installment.amount
-                plan.refresh_status()
-                if plan.status is PlanStatus.COMPLETED:
-                    released += plan.monthly_contribution
+            rows = [(plan, item) for plan in touched for item in plan.pending_in(month)]
+            total = sum((item.amount for _, item in rows), Decimal("0"))
             if data.source_account_id is not None:
+                # Primero el retiro: si no hay saldo, la deuda no llega a tocarse.
                 self._accounts.withdraw(
                     data.user_id,
                     data.source_account_id,
@@ -53,13 +51,9 @@ class PayMonthUseCase:
                     data.paid_on,
                     f"Mensualidades {month:%Y-%m}",
                 )
-            adjust_debt(
-                self._debts,
-                data.user_id,
-                data.debt_id,
-                total_delta=-total,
-                monthly_delta=-released,
-            )
+            for plan, item in rows:
+                settle = SettleInput(item.amount, data.paid_on, data.source_account_id)
+                settle_installment(self._debts, plan, item, settle)
             for plan in touched:
                 self._repository.save(plan)
             self._uow.commit()

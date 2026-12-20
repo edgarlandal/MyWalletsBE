@@ -12,6 +12,7 @@ from app.modules.monthly_payments.domain.schedule import (
     purchase_amounts,
     split_evenly,
 )
+from app.shared.domain.amortization import calculate_amortization
 
 
 def test_split_evenly_puts_cents_residue_on_last_installment():
@@ -59,3 +60,18 @@ def test_add_months_rolls_year():
 
 def test_month_start_returns_first_day():
     assert month_start(date(2026, 12, 19)) == date(2026, 12, 1)
+
+
+@pytest.mark.parametrize(
+    ("principal", "term", "rate"),
+    [("1000", 6, "1"), ("12345.67", 24, "60"), ("250000", 120, "499")],
+)
+def test_purchase_amounts_french_repays_all_principal(principal, term, rate):
+    principal, rate = Decimal(principal), Decimal(rate)
+    amounts = purchase_amounts(principal, term, rate, InterestMethod.FRENCH)
+    schedule, _ = calculate_amortization(
+        principal, rate / 100 / 12, term, date(2000, 1, 1), "fixed_payment"
+    )
+
+    interest = sum(row.interest for row in schedule)
+    assert sum(amounts) - interest == principal

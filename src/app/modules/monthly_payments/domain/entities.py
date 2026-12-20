@@ -44,6 +44,9 @@ class Installment:
     status: InstallmentStatus = InstallmentStatus.PENDING
     paid_on: date | None = None
     source_account_id: UUID | None = None
+    # Lo que este pago movió de verdad en la deuda (tras pisos y topes), para revertirlo exacto.
+    debt_applied: Decimal = ZERO
+    monthly_applied: Decimal = ZERO
     id: UUID = field(default_factory=uuid4)
 
     def pay(self, amount: Decimal, paid_on: date, account_id: UUID | None) -> None:
@@ -67,6 +70,8 @@ class Installment:
         self.overpaid_amount = ZERO
         self.paid_on = None
         self.source_account_id = None
+        self.debt_applied = ZERO
+        self.monthly_applied = ZERO
         return refunded
 
 
@@ -87,6 +92,8 @@ class Plan:
     charge_type: ChargeType | None = None
     charge_value: Decimal | None = None
     status: PlanStatus = PlanStatus.ACTIVE
+    # Lo que el plan sumó de verdad al pago mensual al crearse (puede quedar acotado por V2).
+    monthly_applied: Decimal = ZERO
     id: UUID = field(default_factory=uuid4)
 
     @classmethod

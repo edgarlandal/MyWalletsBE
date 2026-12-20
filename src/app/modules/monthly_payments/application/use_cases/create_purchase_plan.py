@@ -49,7 +49,7 @@ class CreatePurchasePlanUseCase:
                 annual_rate=data.annual_rate,
                 method=data.method,
             )
-            adjust_debt(
+            _, plan.monthly_applied = adjust_debt(
                 self._debts,
                 data.user_id,
                 data.debt_id,

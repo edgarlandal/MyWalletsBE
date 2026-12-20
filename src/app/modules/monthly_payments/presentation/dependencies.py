@@ -110,7 +110,9 @@ def get_cancel_plan(session: SessionDep) -> CancelPlanUseCase:
 
 
 def get_update_installment(session: SessionDep) -> UpdateInstallmentUseCase:
-    return UpdateInstallmentUseCase(_repo(session), SqlAlchemyUnitOfWork(session))
+    return UpdateInstallmentUseCase(
+        _repo(session), SqlAlchemyDebtGateway(session), SqlAlchemyUnitOfWork(session)
+    )
 
 
 def get_list_plans(session: SessionDep) -> ListPlansUseCase:

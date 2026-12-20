@@ -4,8 +4,14 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from app.modules.monthly_payments.application.dtos import SettleInput
 from app.modules.monthly_payments.application.ports import Clock, DebtGateway
-from app.modules.monthly_payments.domain.entities import Plan, next_monthly_payment
+from app.modules.monthly_payments.domain.entities import (
+    Installment,
+    Plan,
+    PlanStatus,
+    next_monthly_payment,
+)
 from app.modules.monthly_payments.domain.exceptions import (
     MonthlyPaymentNotFoundError,
     MonthlyPaymentValidationError,
@@ -41,8 +47,12 @@ def adjust_debt(
     *,
     total_delta: Decimal,
     monthly_delta: Decimal,
-) -> None:
-    """Mueve la deuda total (mínimo 0) y luego el pago mensual, acotado a la deuda nueva."""
+) -> tuple[Decimal, Decimal]:
+    """Mueve la deuda total (mínimo 0) y luego el pago mensual, acotado a la deuda nueva.
+
+    Devuelve los cambios aplicados de verdad (total, mensual), que pueden diferir de los
+    pedidos por el piso en 0 y el tope V2; revertir exige usar estos, no los pedidos.
+    """
     debt = debts.get_for_update(user_id, debt_id)
     total = max(ZERO, debt.total_debt + total_delta)
     if total != debt.total_debt:
@@ -50,6 +60,41 @@ def adjust_debt(
     monthly = next_monthly_payment(debt.monthly_payment, monthly_delta, total)
     if monthly != debt.monthly_payment:
         debts.set_monthly_payment(user_id, debt_id, monthly)
+    return total - debt.total_debt, monthly - debt.monthly_payment
+
+
+def lock_plan(
+    repository: MonthlyPaymentRepository,
+    debts: DebtGateway,
+    user_id: UUID,
+    *,
+    plan_id: UUID | None = None,
+    installment_id: UUID | None = None,
+) -> Plan:
+    """Bloquea la deuda del plan y después lo lee, para serializar cambios simultáneos.
+
+    Leer el plan antes del bloqueo deja que dos solicitudes a la vez vean el renglón
+    pendiente y lo paguen dos veces.
+    """
+    debt_id = repository.find_debt_id(user_id, plan_id=plan_id, installment_id=installment_id)
+    if debt_id is None:
+        raise MonthlyPaymentNotFoundError("El plan o renglón no existe")
+    debts.get_for_update(user_id, debt_id)
+    return require_plan(repository, user_id, plan_id=plan_id, installment_id=installment_id)
+
+
+def settle_installment(
+    debts: DebtGateway, plan: Plan, installment: Installment, data: SettleInput
+) -> None:
+    """Marca un renglón pagado y baja la deuda; libera la cuota si el plan se completa."""
+    installment.pay(data.amount, data.paid_on, data.account_id)
+    plan.refresh_status()
+    released = plan.monthly_applied if plan.status is PlanStatus.COMPLETED else ZERO
+    debt_applied, monthly_applied = adjust_debt(
+        debts, plan.user_id, plan.debt_id, total_delta=-data.amount, monthly_delta=-released
+    )
+    installment.debt_applied = debt_applied
+    installment.monthly_applied = monthly_applied
 
 
 def validate_term(term_months: int) -> None:

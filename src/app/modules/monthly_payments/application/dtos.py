@@ -50,6 +50,13 @@ class PaymentInput:
 
 
 @dataclass(frozen=True, slots=True)
+class SettleInput:
+    amount: Decimal
+    paid_on: date
+    account_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
 class MonthPaymentInput:
     user_id: UUID
     debt_id: UUID

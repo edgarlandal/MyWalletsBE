@@ -52,7 +52,7 @@ class CreateDeferralPlanUseCase:
                 charge_type=data.charge_type,
                 charge_value=data.charge_value,
             )
-            adjust_debt(
+            _, plan.monthly_applied = adjust_debt(
                 self._debts,
                 data.user_id,
                 data.debt_id,

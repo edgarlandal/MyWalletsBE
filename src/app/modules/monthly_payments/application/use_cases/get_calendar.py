@@ -48,8 +48,13 @@ def _month_range(start: date, end: date) -> list[date]:
 
 
 def _paid(entries: list[CalendarEntry]) -> Decimal:
+    # Topado al monto del renglón: un sobrepago no infla el mes y un pago parcial no lo cubre.
     return sum(
-        (e.installment.amount for e in entries if e.installment.status is InstallmentStatus.PAID),
+        (
+            min(e.installment.paid_amount, e.installment.amount)
+            for e in entries
+            if e.installment.status is InstallmentStatus.PAID
+        ),
         ZERO,
     )
 

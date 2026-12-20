@@ -249,7 +249,7 @@ def test_update_installment_on_manual_changes_row(ctx):
         ManualPlanInput(USER_ID, DEBT_ID, "Acuerdo", ((JANUARY, Decimal("500")),))
     )
 
-    UpdateInstallmentUseCase(ctx.repo, ctx.uow).execute(
+    UpdateInstallmentUseCase(ctx.repo, ctx.debts, ctx.uow).execute(
         USER_ID, plan.installments[0].id, Decimal("650"), date(2027, 2, 1)
     )
 
@@ -263,6 +263,102 @@ def test_update_installment_on_purchase_raises_conflict(ctx):
     plan = ctx.purchase()
 
     with pytest.raises(MonthlyPaymentConflictError):
-        UpdateInstallmentUseCase(ctx.repo, ctx.uow).execute(
+        UpdateInstallmentUseCase(ctx.repo, ctx.debts, ctx.uow).execute(
             USER_ID, plan.installments[0].id, Decimal("1"), JANUARY
         )
+
+
+def test_unpay_after_floored_overpay_restores_only_applied_debt(ctx):
+    plan = ctx.purchase()  # deuda 11 200
+    ctx.pay(plan.installments[0].id, amount=Decimal("20000"))  # piso en 0: se aplicaron 11 200
+    assert ctx.debt().total_debt == Decimal("0")
+
+    UnpayInstallmentUseCase(ctx.repo, ctx.debts, ctx.accounts, ctx.uow, ctx.clock).execute(
+        USER_ID, plan.installments[0].id
+    )
+
+    assert ctx.debt().total_debt == Decimal("11200")
+
+
+def test_unpay_restores_monthly_payment_lowered_by_clamp(ctx):
+    plan = ctx.purchase()  # deuda 11 200, mensual 2 400
+    ctx.pay(plan.installments[0].id, amount=Decimal("11000"))  # deuda 200: mensual acotado a 200
+    assert ctx.debt().monthly_payment == Decimal("200")
+
+    UnpayInstallmentUseCase(ctx.repo, ctx.debts, ctx.accounts, ctx.uow, ctx.clock).execute(
+        USER_ID, plan.installments[0].id
+    )
+
+    assert (ctx.debt().total_debt, ctx.debt().monthly_payment) == (
+        Decimal("11200"),
+        Decimal("2400"),
+    )
+
+
+def test_cancel_deferral_restores_monthly_payment_clamped_at_creation():
+    ctx = Ctx()
+    ctx.debts = FakeDebtGateway(nu_card(total_debt=Decimal("1000"), monthly_payment=Decimal("800")))
+    plan = CreateDeferralPlanUseCase(ctx.repo, ctx.debts, ctx.uow, ctx.clock).execute(
+        DeferralPlanInput(
+            USER_ID, DEBT_ID, "Diferido", Decimal("1000"), 1, ChargeType.AMOUNT, Decimal("0")
+        )
+    )
+    assert ctx.debt().monthly_payment == Decimal("1000")  # 800 + 1000 acotado a la deuda
+
+    CancelPlanUseCase(ctx.repo, ctx.debts, ctx.uow).execute(USER_ID, plan.id)
+
+    assert ctx.debt().monthly_payment == Decimal("800")
+
+
+class _LoggingRepo(InMemoryPlanRepository):
+    def __init__(self, log: list[str]) -> None:
+        super().__init__()
+        self.log = log
+
+    def get(self, user_id, plan_id):
+        self.log.append("load")
+        return super().get(user_id, plan_id)
+
+    def get_by_installment(self, user_id, installment_id):
+        self.log.append("load")
+        return super().get_by_installment(user_id, installment_id)
+
+
+class _LoggingDebts(FakeDebtGateway):
+    def __init__(self, log: list[str]) -> None:
+        super().__init__(nu_card())
+        self.log = log
+
+    def get_for_update(self, user_id, debt_id):
+        self.log.append("lock")
+        return super().get_for_update(user_id, debt_id)
+
+
+@pytest.mark.parametrize("action", ["pay", "unpay", "cancel", "update"])
+def test_mutations_lock_debt_before_reading_plan(action):
+    # Leer el plan antes del bloqueo permite que dos solicitudes simultáneas paguen dos veces.
+    log: list[str] = []
+    ctx = Ctx()
+    ctx.repo, ctx.debts = _LoggingRepo(log), _LoggingDebts(log)
+    plan = CreateManualPlanUseCase(ctx.repo, ctx.debts, ctx.uow, ctx.clock).execute(
+        ManualPlanInput(USER_ID, DEBT_ID, "Acuerdo", ((JANUARY, Decimal("500")),))
+    )
+    row = plan.installments[0].id
+    if action == "unpay":
+        ctx.pay(row)
+    log.clear()
+
+    if action == "pay":
+        ctx.pay(row)
+    elif action == "unpay":
+        UnpayInstallmentUseCase(ctx.repo, ctx.debts, ctx.accounts, ctx.uow, ctx.clock).execute(
+            USER_ID, row
+        )
+    elif action == "cancel":
+        CancelPlanUseCase(ctx.repo, ctx.debts, ctx.uow).execute(USER_ID, plan.id)
+    else:
+        UpdateInstallmentUseCase(ctx.repo, ctx.debts, ctx.uow).execute(
+            USER_ID, row, Decimal("650"), JANUARY
+        )
+
+    assert log[0] == "lock"

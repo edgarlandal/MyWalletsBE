@@ -45,6 +45,7 @@ class SqlAlchemyMonthlyPaymentRepository(MonthlyPaymentRepository):
             self.add(plan)
             return
         model.status = plan.status.value
+        model.monthly_applied = plan.monthly_applied
         rows = {row.id: row for row in model.installments}
         for item in plan.installments:
             copy_installment(item, rows[item.id])
@@ -53,6 +54,22 @@ class SqlAlchemyMonthlyPaymentRepository(MonthlyPaymentRepository):
     def get(self, user_id: UUID, plan_id: UUID) -> Plan | None:
         model = self._session.scalar(_plans(user_id).where(MonthlyPaymentPlanModel.id == plan_id))
         return plan_to_entity(model) if model else None
+
+    def find_debt_id(
+        self, user_id: UUID, *, plan_id: UUID | None = None, installment_id: UUID | None = None
+    ) -> UUID | None:
+        stmt = select(MonthlyPaymentPlanModel.debt_id).where(
+            MonthlyPaymentPlanModel.user_id == user_id
+        )
+        if plan_id is not None:
+            stmt = stmt.where(MonthlyPaymentPlanModel.id == plan_id)
+        elif installment_id is not None:
+            stmt = stmt.join(MonthlyPaymentInstallmentModel).where(
+                MonthlyPaymentInstallmentModel.id == installment_id
+            )
+        else:
+            return None
+        return self._session.scalar(stmt)
 
     def get_by_installment(self, user_id: UUID, installment_id: UUID) -> Plan | None:
         plan_id = self._session.scalar(

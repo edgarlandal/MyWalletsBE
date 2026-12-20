@@ -7,11 +7,16 @@ from uuid import UUID
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from tests.unit.modules.monthly_payments.fakes import FixedClock
 
 from app.modules.auth.infrastructure import models as auth_models  # noqa: F401
 from app.modules.finance.infrastructure.models import AccountModel, TransactionModel
 from app.modules.liabilities import public_api as liabilities
 from app.modules.liabilities.infrastructure.models import DebtRecord
+from app.modules.monthly_payments.application.dtos import PaymentInput
+from app.modules.monthly_payments.application.use_cases.pay_installment import (
+    PayInstallmentUseCase,
+)
 from app.modules.monthly_payments.domain.entities import InstallmentStatus, Plan, PlanStatus
 from app.modules.monthly_payments.domain.exceptions import (
     MonthlyPaymentConflictError,
@@ -25,7 +30,9 @@ from app.modules.monthly_payments.infrastructure.gateways import (
 from app.modules.monthly_payments.infrastructure.repositories import (
     SqlAlchemyMonthlyPaymentRepository,
 )
+from app.shared.domain.exceptions import ConflictError
 from app.shared.infrastructure.base_model import Base
+from app.shared.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 USER_ID = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 OTHER_USER_ID = UUID("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")
@@ -204,3 +211,65 @@ def test_list_debt_names_excludes_archived_and_other_users(db):
     add_debt(db, name="Ajena", user_id=OTHER_USER_ID)
 
     assert liabilities.list_debt_names(db, USER_ID) == {nu.id: "NU"}
+
+
+def test_repository_persists_applied_amounts(db):
+    debt = add_debt(db)
+    repo = SqlAlchemyMonthlyPaymentRepository(db)
+    plan = new_plan(debt.id)
+    plan.monthly_applied = Decimal("500")
+    repo.add(plan)
+    db.commit()
+    row = plan.installments[0]
+    row.pay(Decimal("500"), date(2026, 12, 19), None)
+    row.debt_applied, row.monthly_applied = Decimal("-300"), Decimal("-200")
+    repo.save(plan)
+    db.commit()
+    db.expunge_all()
+
+    loaded = repo.get(USER_ID, plan.id)
+
+    assert loaded.monthly_applied == Decimal("500.00")
+    assert (loaded.installments[0].debt_applied, loaded.installments[0].monthly_applied) == (
+        Decimal("-300.00"),
+        Decimal("-200.00"),
+    )
+
+
+def test_repository_find_debt_id_scoped_to_user(db):
+    debt = add_debt(db)
+    repo = SqlAlchemyMonthlyPaymentRepository(db)
+    plan = new_plan(debt.id)
+    repo.add(plan)
+    db.commit()
+
+    assert repo.find_debt_id(USER_ID, plan_id=plan.id) == debt.id
+    assert repo.find_debt_id(USER_ID, installment_id=plan.installments[0].id) == debt.id
+    assert repo.find_debt_id(OTHER_USER_ID, plan_id=plan.id) is None
+
+
+def test_pay_with_insufficient_funds_leaves_debt_and_row_untouched(db):
+    debt = add_debt(db)
+    account = AccountModel(user_id=USER_ID, name="Cheques", balance=Decimal("100"))
+    db.add(account)
+    repo = SqlAlchemyMonthlyPaymentRepository(db)
+    plan = new_plan(debt.id)
+    repo.add(plan)
+    db.commit()
+    use_case = PayInstallmentUseCase(
+        repo,
+        SqlAlchemyDebtGateway(db),
+        SqlAlchemyAccountGateway(db),
+        SqlAlchemyUnitOfWork(db),
+        FixedClock(),
+    )
+
+    with pytest.raises(ConflictError):
+        use_case.execute(
+            PaymentInput(USER_ID, plan.installments[0].id, date(2026, 12, 19), None, account.id)
+        )
+
+    db.expire_all()
+    assert db.get(DebtRecord, debt.id).current_balance == Decimal("10000.00")
+    assert db.get(AccountModel, account.id).balance == Decimal("100.00")
+    assert repo.get(USER_ID, plan.id).installments[0].status is InstallmentStatus.PENDING

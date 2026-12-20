@@ -22,6 +22,8 @@ def installment_to_entity(model: MonthlyPaymentInstallmentModel) -> Installment:
         status=InstallmentStatus(model.status),
         paid_on=model.paid_on,
         source_account_id=model.source_account_id,
+        debt_applied=model.debt_applied,
+        monthly_applied=model.monthly_applied,
     )
 
 
@@ -43,6 +45,7 @@ def plan_to_entity(model: MonthlyPaymentPlanModel) -> Plan:
         charge_type=ChargeType(model.charge_type) if model.charge_type else None,
         charge_value=model.charge_value,
         status=PlanStatus(model.status),
+        monthly_applied=model.monthly_applied,
     )
 
 
@@ -55,6 +58,8 @@ def copy_installment(source: Installment, target: MonthlyPaymentInstallmentModel
     target.status = source.status.value
     target.paid_on = source.paid_on
     target.source_account_id = source.source_account_id
+    target.debt_applied = source.debt_applied
+    target.monthly_applied = source.monthly_applied
 
 
 def plan_to_model(plan: Plan) -> MonthlyPaymentPlanModel:
@@ -74,6 +79,7 @@ def plan_to_model(plan: Plan) -> MonthlyPaymentPlanModel:
         charge_type=plan.charge_type.value if plan.charge_type else None,
         charge_value=plan.charge_value,
         status=plan.status.value,
+        monthly_applied=plan.monthly_applied,
     )
     for item in plan.installments:
         row = MonthlyPaymentInstallmentModel(id=item.id, plan_id=plan.id, user_id=plan.user_id)

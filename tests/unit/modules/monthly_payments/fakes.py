@@ -37,6 +37,23 @@ class InMemoryPlanRepository(MonthlyPaymentRepository):
         plan = self.plans.get(plan_id)
         return plan if plan and plan.user_id == user_id else None
 
+    def find_debt_id(
+        self, user_id: UUID, *, plan_id: UUID | None = None, installment_id: UUID | None = None
+    ) -> UUID | None:
+        plan = (
+            self.plans.get(plan_id)
+            if plan_id is not None
+            else next(
+                (
+                    p
+                    for p in self.plans.values()
+                    if any(item.id == installment_id for item in p.installments)
+                ),
+                None,
+            )
+        )
+        return plan.debt_id if plan and plan.user_id == user_id else None
+
     def get_by_installment(self, user_id: UUID, installment_id: UUID) -> Plan | None:
         return next(
             (
