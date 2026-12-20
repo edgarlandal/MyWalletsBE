@@ -106,7 +106,7 @@ def test_card_rules_return_domain_errors(client: TestClient, auth_headers: dict[
     assert wrong_scope.json()["message"] == "Recurso no encontrado"
 
 
-def test_card_settings_and_installment_plans(
+def test_card_settings(
     client: TestClient, auth_headers: dict[str, str]
 ) -> None:
     card_id = create(client, auth_headers, "cards", CARD, "0020")["id"]
@@ -117,23 +117,10 @@ def test_card_settings_and_installment_plans(
         json={"statement_offsets": [3, 0], "due_offsets": [1]},
         headers=auth_headers,
     )
-    plan = client.post(
-        f"{API}/cards/{card_id}/installment-plans",
-        json={
-            "name": "TV",
-            "original_amount": "1200",
-            "installment_amount": "100",
-            "term_months": 12,
-        },
-        headers=auth_headers,
-    )
-    plans = client.get(f"{API}/cards/{card_id}/installment-plans", headers=auth_headers)
     calendar = client.get(f"{API}/cards/{card_id}/payment-calendar", headers=auth_headers)
 
     assert defaults.json()["statement_offsets"] == [7, 3, 1, 0]
     assert saved.json()["statement_offsets"] == [3, 0]
-    assert plan.status_code == 201
-    assert len(plans.json()["items"]) == 1
     assert calendar.json()["days_until_due"] >= 0
 
 

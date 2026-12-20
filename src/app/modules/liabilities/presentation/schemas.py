@@ -194,13 +194,6 @@ class CreditBalanceApply(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
 
 
-class InstallmentPlanCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    original_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
-    installment_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
-    term_months: int = Field(gt=0, le=600)
-
-
 class ReminderSettingsInput(BaseModel):
     statement_offsets: list[int] = Field(default_factory=lambda: [7, 3, 1, 0], max_length=8)
     due_offsets: list[int] = Field(default_factory=lambda: [7, 3, 1, 0], max_length=8)

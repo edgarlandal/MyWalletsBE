@@ -763,51 +763,6 @@ class SqlAlchemyLiabilityRepository:
         self._session.flush()
         return count
 
-    def list_installment_plans(self, user_id: UUID, debt_id: UUID) -> list[dict[str, object]]:
-        records = self._session.scalars(
-            select(InstallmentPlanRecord)
-            .where(
-                InstallmentPlanRecord.user_id == user_id,
-                InstallmentPlanRecord.debt_id == debt_id,
-            )
-            .order_by(InstallmentPlanRecord.created_at.desc())
-        )
-        return [
-            {
-                "id": item.id,
-                "name": item.name,
-                "original_amount": item.original_amount,
-                "installment_amount": item.installment_amount,
-                "term_months": item.term_months,
-                "payments_made": item.payments_made,
-                "remaining_balance": max(
-                    Decimal("0"),
-                    item.original_amount - item.installment_amount * item.payments_made,
-                ),
-            }
-            for item in records
-        ]
-
-    def create_installment_plan(
-        self, user_id: UUID, debt_id: UUID, values: dict[str, object]
-    ) -> dict[str, object]:
-        record = InstallmentPlanRecord(user_id=user_id, debt_id=debt_id, **values)
-        self._session.add(record)
-        self._session.flush()
-        self._session.refresh(record)
-        return {
-            "id": record.id,
-            "name": record.name,
-            "original_amount": record.original_amount,
-            "installment_amount": record.installment_amount,
-            "term_months": record.term_months,
-            "payments_made": record.payments_made,
-            "remaining_balance": max(
-                Decimal("0"),
-                record.original_amount - record.installment_amount * record.payments_made,
-            ),
-        }
-
     def _ensure_cycle(self, debt: DebtRecord, today: date) -> BillingCycleRecord:
         if debt.statement_day is None or debt.due_day is None:
             raise LiabilityConflictError("La deuda no tiene días de corte y pago configurados")

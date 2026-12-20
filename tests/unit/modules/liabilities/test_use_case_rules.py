@@ -24,9 +24,6 @@ from app.modules.liabilities.application.use_cases.apply_credit_balance import (
 )
 from app.modules.liabilities.application.use_cases.archive_debt import ArchiveDebtUseCase
 from app.modules.liabilities.application.use_cases.create_debt import CreateDebtUseCase
-from app.modules.liabilities.application.use_cases.create_installment_plan import (
-    CreateInstallmentPlanUseCase,
-)
 from app.modules.liabilities.application.use_cases.generate_notifications import (
     GenerateNotificationsUseCase,
 )
@@ -41,9 +38,6 @@ from app.modules.liabilities.application.use_cases.get_reminder_settings import 
 )
 from app.modules.liabilities.application.use_cases.list_cycles import ListCyclesUseCase
 from app.modules.liabilities.application.use_cases.list_debts import ListDebtsUseCase
-from app.modules.liabilities.application.use_cases.list_installment_plans import (
-    ListInstallmentPlansUseCase,
-)
 from app.modules.liabilities.application.use_cases.list_notifications import (
     ListNotificationsUseCase,
 )
@@ -136,11 +130,6 @@ class StubRepository(FakeRepository):
     def generate_debt_notifications(self, user_id, debt, today):
         return 2
 
-    def list_installment_plans(self, user_id, debt_id):
-        return [{"id": "plan"}]
-
-    def create_installment_plan(self, user_id, debt_id, values):
-        return {"id": "plan", **values}
 
 
 def loan() -> DebtData:
@@ -400,40 +389,6 @@ def test_notifications_errors() -> None:
         SnoozeNotificationUseCase(repo, clock, uow).execute(USER_ID, uuid4(), TODAY)
     with pytest.raises(LiabilityNotFoundError):
         SnoozeNotificationUseCase(repo, clock, uow).execute(USER_ID, uuid4(), TODAY + timedelta(1))
-
-
-def test_installment_plans() -> None:
-    repo, _, uow = deps()
-    values: dict[str, object] = {
-        "term_months": 12,
-        "installment_amount": Decimal("100"),
-        "original_amount": Decimal("1200"),
-    }
-
-    assert ListInstallmentPlansUseCase(repo).execute(USER_ID, DEBT_ID) == [{"id": "plan"}]
-    assert CreateInstallmentPlanUseCase(repo, uow).execute(USER_ID, DEBT_ID, values)["id"] == "plan"
-
-
-@pytest.mark.parametrize(
-    ("kind", "values", "message"),
-    [
-        ("auto_loan", {}, "solo aplican a tarjetas"),
-        ("credit_card", {"term_months": 12}, "Faltan datos"),
-        (
-            "credit_card",
-            {"term_months": 12, "installment_amount": "10", "original_amount": "1200"},
-            "no cubren",
-        ),
-    ],
-)
-def test_create_installment_plan_invalid_raises(
-    kind: str, values: dict[str, object], message: str
-) -> None:
-    repo, _, uow = deps()
-    repo.debt = replace(repo.debt, kind=kind)
-
-    with pytest.raises(LiabilityValidationError, match=message):
-        CreateInstallmentPlanUseCase(repo, uow).execute(USER_ID, DEBT_ID, values)
 
 
 def test_amortization_full_schedule() -> None:

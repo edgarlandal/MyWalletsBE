@@ -22,6 +22,8 @@ La implementación actual tiene una separación inicial por módulos, pero aún 
 
 - **Identity:** usuario, registro, autenticación y principal autenticado.
 - **Finance:** cuentas, movimientos, conciliación manual y proyección de rendimiento.
+- **Liabilities (Deudas):** tarjetas y préstamos, ciclos de corte y pago, abonos sueltos y recordatorios.
+- **Monthly payments (Pagos mensuales):** planes mes a mes por deuda (manual, compra a meses, diferido), vista por meses y pago de mensualidades. Ajusta la deuda total vía `liabilities/public_api.py` y descuenta de cuentas vía `finance/public_api.py` en la misma transacción. Las mensualidades se marcan solo aquí; el pago de ciclo de Deudas es para abonos sueltos (usar ambos descuenta dos veces). Reemplaza el antiguo `/cards/{id}/installment-plans`; la tabla `installment_plans` se conserva porque `debt_payments.installment_plan_id` la referencia.
 - **Core:** configuración, seguridad criptográfica y sesión de base de datos.
 - **Presentation:** validación de entrada, HTTP y serialización; no debe alojar reglas contables.
 

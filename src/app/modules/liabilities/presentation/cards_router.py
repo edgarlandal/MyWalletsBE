@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query
 
 from app.modules.liabilities.application.dtos import ListDebtsQuery
 from app.modules.liabilities.domain.entities import DebtData
@@ -17,15 +17,12 @@ from app.modules.liabilities.presentation.common import (
     statement_input,
 )
 from app.modules.liabilities.presentation.dependencies import (
-    CreateInstallmentPlanDep,
     ListDebtsDep,
-    ListInstallmentPlansDep,
     SetStatementDep,
 )
 from app.modules.liabilities.presentation.schemas import (
     CardCreate,
     DebtPage,
-    InstallmentPlanCreate,
     StatementCapture,
 )
 
@@ -58,23 +55,3 @@ def set_statement(
 ) -> dict[str, object]:
     result = use_case.execute(user.id, card.id, cycle_id, statement_input(payload))
     return cycle_response(result) or {}
-
-
-@router.get("/{card_id}/installment-plans")  # noqa: FAST003  # card_id va a ScopedCard
-def list_installment_plans(
-    card: ScopedCard, use_case: ListInstallmentPlansDep, user: CurrentUser
-) -> dict[str, object]:
-    return {"items": use_case.execute(user.id, card.id)}
-
-
-@router.post(
-    "/{card_id}/installment-plans",  # noqa: FAST003  # card_id va a ScopedCard
-    status_code=status.HTTP_201_CREATED,
-)
-def create_installment_plan(
-    card: ScopedCard,
-    payload: InstallmentPlanCreate,
-    use_case: CreateInstallmentPlanDep,
-    user: CurrentUser,
-) -> dict[str, object]:
-    return use_case.execute(user.id, card.id, payload.model_dump())

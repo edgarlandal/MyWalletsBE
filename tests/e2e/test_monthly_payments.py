@@ -208,3 +208,11 @@ def test_invalid_month_format_returns_422(client, auth_headers):
 
 def test_monthly_payments_without_token_returns_401(client):
     assert client.get(f"{MP}/plans").status_code == 401
+
+
+def test_old_installment_endpoint_is_gone(client, auth_headers):
+    card_id, _ = setup_card_and_account(client, auth_headers)
+
+    response = client.get(f"{API}/cards/{card_id}/installment-plans", headers=auth_headers)
+
+    assert response.status_code in {404, 405}

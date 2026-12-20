@@ -10,9 +10,6 @@ from app.modules.liabilities.application.use_cases.apply_credit_balance import (
 )
 from app.modules.liabilities.application.use_cases.archive_debt import ArchiveDebtUseCase
 from app.modules.liabilities.application.use_cases.create_debt import CreateDebtUseCase
-from app.modules.liabilities.application.use_cases.create_installment_plan import (
-    CreateInstallmentPlanUseCase,
-)
 from app.modules.liabilities.application.use_cases.generate_notifications import (
     GenerateNotificationsUseCase,
 )
@@ -25,9 +22,6 @@ from app.modules.liabilities.application.use_cases.get_reminder_settings import 
 )
 from app.modules.liabilities.application.use_cases.list_cycles import ListCyclesUseCase
 from app.modules.liabilities.application.use_cases.list_debts import ListDebtsUseCase
-from app.modules.liabilities.application.use_cases.list_installment_plans import (
-    ListInstallmentPlansUseCase,
-)
 from app.modules.liabilities.application.use_cases.list_notifications import (
     ListNotificationsUseCase,
 )
@@ -160,16 +154,6 @@ def get_snooze_notification(session: SessionDep) -> SnoozeNotificationUseCase:
     )
 
 
-def get_list_installment_plans(session: SessionDep) -> ListInstallmentPlansUseCase:
-    return ListInstallmentPlansUseCase(SqlAlchemyLiabilityRepository(session))
-
-
-def get_create_installment_plan(session: SessionDep) -> CreateInstallmentPlanUseCase:
-    return CreateInstallmentPlanUseCase(
-        SqlAlchemyLiabilityRepository(session), SqlAlchemyUnitOfWork(session)
-    )
-
-
 def get_amortization() -> GetAmortizationUseCase:
     return GetAmortizationUseCase()
 
@@ -202,10 +186,4 @@ MarkNotificationReadDep = Annotated[
     MarkNotificationReadUseCase, Depends(get_mark_notification_read)
 ]
 SnoozeNotificationDep = Annotated[SnoozeNotificationUseCase, Depends(get_snooze_notification)]
-ListInstallmentPlansDep = Annotated[
-    ListInstallmentPlansUseCase, Depends(get_list_installment_plans)
-]
-CreateInstallmentPlanDep = Annotated[
-    CreateInstallmentPlanUseCase, Depends(get_create_installment_plan)
-]
 GetAmortizationDep = Annotated[GetAmortizationUseCase, Depends(get_amortization)]
