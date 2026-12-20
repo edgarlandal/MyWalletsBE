@@ -183,3 +183,24 @@ def test_next_monthly_payment_clamps_to_total_debt():
     assert next_monthly_payment(Decimal("2000"), Decimal("500"), Decimal("2100")) == Decimal("2100")
     assert next_monthly_payment(Decimal("300"), Decimal("-500"), Decimal("9000")) == Decimal("0")
     assert next_monthly_payment(Decimal("2000"), Decimal("500"), Decimal("9000")) == Decimal("2500")
+
+
+def test_cancel_twice_raises_conflict():
+    plan = build()
+    plan.cancel()
+
+    with pytest.raises(MonthlyPaymentConflictError):
+        plan.cancel()
+
+
+def test_monthly_contribution_is_zero_for_manual():
+    assert build(PlanKind.MANUAL).monthly_contribution == Decimal("0")
+    assert build(PlanKind.PURCHASE).monthly_contribution == Decimal("500")
+
+
+def test_ensure_open_rejects_cancelled_plan():
+    plan = build()
+    plan.cancel()
+
+    with pytest.raises(MonthlyPaymentConflictError):
+        plan.ensure_open()

@@ -160,7 +160,26 @@ class Plan:
         all_paid = all(item.status is InstallmentStatus.PAID for item in self.installments)
         self.status = PlanStatus.COMPLETED if all_paid else PlanStatus.ACTIVE
 
+    @property
+    def monthly_contribution(self) -> Decimal:
+        """Lo que este plan suma al pago mensual de la deuda (los manuales no suman)."""
+        return ZERO if self.kind is PlanKind.MANUAL else self.monthly_share
+
+    @property
+    def debt_contribution(self) -> Decimal:
+        """Lo que este plan sumó a la deuda total al crearse."""
+        if self.kind is PlanKind.PURCHASE:
+            return self.total_to_pay
+        if self.kind is PlanKind.DEFERRAL:
+            return self.charge
+        return ZERO
+
+    def ensure_open(self) -> None:
+        if self.status is PlanStatus.CANCELLED:
+            raise MonthlyPaymentConflictError("El plan está cancelado")
+
     def cancel(self) -> None:
+        self.ensure_open()
         if any(item.status is InstallmentStatus.PAID for item in self.installments):
             raise MonthlyPaymentConflictError("Desmarca los pagos antes de cancelar el plan")
         self.status = PlanStatus.CANCELLED

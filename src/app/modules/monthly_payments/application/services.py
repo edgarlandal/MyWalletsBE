@@ -1,9 +1,10 @@
 """Orquestación compartida por los casos de uso del módulo."""
 
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from app.modules.monthly_payments.application.ports import DebtGateway
+from app.modules.monthly_payments.application.ports import Clock, DebtGateway
 from app.modules.monthly_payments.domain.entities import Plan, next_monthly_payment
 from app.modules.monthly_payments.domain.exceptions import (
     MonthlyPaymentNotFoundError,
@@ -54,3 +55,8 @@ def adjust_debt(
 def validate_term(term_months: int) -> None:
     if not 1 <= term_months <= MAX_TERM_MONTHS:
         raise MonthlyPaymentValidationError("El plazo debe ser de 1 a 120 meses")
+
+
+def ensure_not_future(paid_on: date, clock: Clock) -> None:
+    if paid_on > clock.today():
+        raise MonthlyPaymentValidationError("La fecha de pago no puede ser futura")
