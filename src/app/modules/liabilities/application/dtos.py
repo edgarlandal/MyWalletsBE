@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from app.modules.liabilities.domain.amortization import Installment
+from app.shared.domain.amortization import Installment
 from app.modules.liabilities.domain.entities import CycleData, DebtData
 
 

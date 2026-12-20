@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from app.modules.liabilities.domain.amortization import calculate_amortization
+from app.shared.domain.amortization import calculate_amortization
 
 
 def test_fixed_payment_amortization_rounds_to_cents_and_ends_at_zero():

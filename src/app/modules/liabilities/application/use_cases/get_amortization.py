@@ -1,5 +1,5 @@
 from app.modules.liabilities.application.dtos import AmortizationOutput
-from app.modules.liabilities.domain.amortization import calculate_amortization, monthly_rate
+from app.shared.domain.amortization import calculate_amortization, monthly_rate
 from app.modules.liabilities.domain.entities import DebtData
 
 SUPPORTED_RATE_UNITS = {"annual", "monthly"}
