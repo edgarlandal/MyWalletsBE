@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from app.modules.monthly_payments.domain.repositories import CalendarEntry
 from app.modules.monthly_payments.domain.schedule import ChargeType, InterestMethod
 
 
@@ -55,3 +56,21 @@ class MonthPaymentInput:
     month: date
     paid_on: date
     source_account_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarDebtOutput:
+    debt_id: UUID
+    debt_name: str
+    total: Decimal
+    paid: Decimal
+    entries: tuple[CalendarEntry, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarMonthOutput:
+    month: date
+    total: Decimal
+    paid: Decimal
+    pending: Decimal
+    debts: tuple[CalendarDebtOutput, ...]
