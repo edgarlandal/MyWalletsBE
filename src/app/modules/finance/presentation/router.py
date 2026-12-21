@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 
+from app.modules.auth.public_api import CurrentUserDep
 from app.modules.finance.application.dtos import (
     CreateAccountInput,
     CreateTransactionInput,
@@ -36,7 +37,6 @@ from app.modules.finance.presentation.schemas import (
     TransactionResponse,
     YieldResponse,
 )
-from app.modules.identity.public_api import CurrentUserDep
 
 router = APIRouter(tags=["Finanzas"])
 

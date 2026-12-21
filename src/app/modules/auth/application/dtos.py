@@ -12,3 +12,9 @@ class CredentialsInput:
 class UserOutput:
     id: UUID
     email: str
+
+
+@dataclass(frozen=True, slots=True)
+class ChangePasswordInput:
+    user_id: UUID
+    new_password: str

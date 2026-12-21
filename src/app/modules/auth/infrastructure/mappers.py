@@ -1,5 +1,5 @@
-from app.modules.identity.domain.entities import User
-from app.modules.identity.infrastructure.models import UserModel
+from app.modules.auth.domain.entities import User
+from app.modules.auth.infrastructure.models import UserModel
 
 
 class UserMapper:

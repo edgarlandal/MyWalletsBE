@@ -13,8 +13,17 @@ from app.modules.liabilities.presentation.common import (
     register_shared_routes,
     scoped_debt_loader,
 )
-from app.modules.liabilities.presentation.dependencies import GetAmortizationDep, ListDebtsDep
-from app.modules.liabilities.presentation.schemas import DebtPage, LoanCreate, LoanKindInput
+from app.modules.liabilities.presentation.dependencies import (
+    GetAmortizationDep,
+    GetDebtsSummaryDep,
+    ListDebtsDep,
+)
+from app.modules.liabilities.presentation.schemas import (
+    DebtPage,
+    DebtsSummaryResponse,
+    LoanCreate,
+    LoanKindInput,
+)
 
 router = APIRouter(prefix="/debts", tags=["Deudas"])
 ScopedLoan = Annotated[DebtData, Depends(scoped_debt_loader(LOAN_SCOPE, "debt_id"))]
@@ -31,6 +40,13 @@ def list_debts(
 ) -> DebtPage:
     kinds = frozenset({kind}) if kind else LOAN_SCOPE.kinds
     return page_response(use_case.execute(user.id, ListDebtsQuery(kinds, status, limit, offset)))
+
+
+# Va antes de register_shared_routes: si no, "summary" se toma como {debt_id}.
+@router.get("/summary")
+def debts_summary(use_case: GetDebtsSummaryDep, user: CurrentUser) -> DebtsSummaryResponse:
+    """Resumen de tarjetas y préstamos activos (incluye tarjetas aunque viva en /debts)."""
+    return DebtsSummaryResponse.model_validate(use_case.execute(user.id))
 
 
 register_shared_routes(router, LOAN_SCOPE, LoanCreate, "debt_id")

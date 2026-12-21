@@ -17,3 +17,10 @@ class UserModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
+
+
+class RevokedTokenModel(Base):
+    __tablename__ = "auth_revoked_tokens"
+
+    jti: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

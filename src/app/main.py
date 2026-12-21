@@ -8,8 +8,8 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.modules.auth.presentation.router import router as auth_router
 from app.modules.finance.presentation.router import router as finance_router
-from app.modules.identity.presentation.router import router as identity_router
 from app.modules.liabilities.presentation.cards_router import router as cards_router
 from app.modules.liabilities.presentation.debts_router import router as debts_router
 from app.modules.liabilities.presentation.router import internal_router as liability_internal_router
@@ -39,7 +39,7 @@ app.add_middleware(
         "X-Service-Token",
     ],
 )
-app.include_router(identity_router, prefix=settings.api_v1_prefix)
+app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(finance_router, prefix=settings.api_v1_prefix)
 app.include_router(cards_router, prefix=settings.api_v1_prefix)
 app.include_router(debts_router, prefix=settings.api_v1_prefix)

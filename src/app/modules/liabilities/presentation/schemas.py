@@ -1,9 +1,16 @@
 from datetime import date, datetime
-from decimal import Decimal
-from typing import Literal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    field_validator,
+    model_validator,
+)
 
 DebtKindInput = Literal["credit_card", "personal_loan", "auto_loan", "mortgage", "other"]
 LoanKindInput = Literal["personal_loan", "auto_loan", "mortgage", "other"]
@@ -279,3 +286,89 @@ class PaymentResponse(BaseModel):
     overpayment_amount: Decimal
     note: str | None
     created_at: datetime
+
+
+CENT = Decimal("0.01")
+RATIO_STEP = Decimal("0.0001")
+# Montos con exactamente 2 decimales y proporciones con hasta 4, siempre como string JSON.
+Money = Annotated[
+    Decimal, PlainSerializer(lambda v: str(v.quantize(CENT, ROUND_HALF_UP)), return_type=str)
+]
+Ratio = Annotated[
+    Decimal, PlainSerializer(lambda v: str(v.quantize(RATIO_STEP, ROUND_HALF_UP)), return_type=str)
+]
+
+
+class SummaryCountsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    cards: int
+    loans: int
+    overdue: int
+    missing_statement: int
+
+
+class CardsSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    total_balance: Money
+    total_credit_limit: Money
+    available_credit: Money
+    utilization: Ratio | None
+
+
+class LoansSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    total_balance: Money
+    monthly_payment_total: Money
+
+
+class PeriodSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    window_end: date
+    minimum_remaining_total: Money
+    no_interest_remaining_total: Money
+    loan_payments_total: Money
+
+
+class NextDueResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    debt_id: UUID
+    name: str
+    kind: str
+    due_date: date
+    days_until_due: int
+    amount_due: Money
+    minimum_remaining: Money | None
+
+
+class UpcomingDueResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    debt_id: UUID
+    name: str
+    kind: str
+    due_date: date
+    days_until_due: int
+    minimum_remaining: Money | None
+    no_interest_remaining: Money | None
+    monthly_payment: Money | None
+    cycle_status: str | None
+
+
+class DebtsSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    currency: Literal["MXN"] = "MXN"
+    as_of: date
+    counts: SummaryCountsResponse
+    total_balance: Money
+    credit_balance_total: Money
+    cards: CardsSummaryResponse
+    loans: LoansSummaryResponse
+    this_period: PeriodSummaryResponse
+    next_due: NextDueResponse | None
+    upcoming: list[UpcomingDueResponse]

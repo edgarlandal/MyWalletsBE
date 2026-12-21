@@ -1,8 +1,8 @@
-from app.modules.identity.application.dtos import CredentialsInput, UserOutput
-from app.modules.identity.application.ports import PasswordHasher
-from app.modules.identity.domain.entities import User, normalize_email
-from app.modules.identity.domain.exceptions import EmailAlreadyRegisteredError
-from app.modules.identity.domain.repositories import UserRepository
+from app.modules.auth.application.dtos import CredentialsInput, UserOutput
+from app.modules.auth.application.ports import PasswordHasher
+from app.modules.auth.domain.entities import User, normalize_email
+from app.modules.auth.domain.exceptions import EmailAlreadyRegisteredError
+from app.modules.auth.domain.repositories import UserRepository
 from app.shared.application.unit_of_work import AbstractUnitOfWork
 
 

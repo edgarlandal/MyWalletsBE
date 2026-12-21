@@ -177,3 +177,59 @@ def test_notifications_generate_read_and_snooze(
             headers=auth_headers,
         )
         assert (read.status_code, snoozed.status_code) == (204, 204)
+
+
+def summary(client: TestClient, headers: dict[str, str]) -> dict:
+    response = client.get(f"{API}/debts/summary", headers=headers)
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+def test_debts_summary_without_debts_returns_empty(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    result = summary(client, auth_headers)
+
+    assert result["currency"] == "MXN"
+    assert result["total_balance"] == "0.00"
+    assert result["counts"] == {"cards": 0, "loans": 0, "overdue": 0, "missing_statement": 0}
+    assert result["cards"]["utilization"] is None
+    assert result["next_due"] is None
+    assert result["upcoming"] == []
+
+
+def test_debts_summary_totals_ignore_archived_and_other_users(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    card = create(client, auth_headers, "cards", CARD, "s001")
+    create(client, auth_headers, "cards", {**CARD, "name": "Sin estado"}, "s002")
+    create(client, auth_headers, "debts", LOAN, "s003")
+    archived = create(client, auth_headers, "debts", {**LOAN, "name": "Vieja"}, "s004")
+    client.post(f"{API}/debts/{archived['id']}/archive", headers=auth_headers)
+    client.put(
+        f"{API}/cards/{card['id']}/cycles/{card['current_cycle']['id']}/statement",
+        json={
+            "statement_balance": "10000",
+            "minimum_payment": "500",
+            "no_interest_payment": "8000",
+        },
+        headers=auth_headers,
+    )
+    credentials = {"email": "otro@example.com", "password": "una-clave-segura"}
+    client.post(f"{API}/auth/register", json=credentials)
+    token = client.post(f"{API}/auth/login", json=credentials).json()["access_token"]
+
+    result = summary(client, auth_headers)
+    other = summary(client, {"Authorization": f"Bearer {token}"})
+
+    assert result["counts"] == {"cards": 2, "loans": 1, "overdue": 0, "missing_statement": 1}
+    assert result["total_balance"] == "170000.00"
+    assert result["cards"]["total_credit_limit"] == "100000.00"
+    assert result["cards"]["utilization"] == "0.2000"
+    assert result["loans"]["monthly_payment_total"] == "5000.00"
+    assert result["this_period"]["loan_payments_total"] == "5000.00"
+    assert other["counts"]["cards"] == 0
+
+
+def test_debts_summary_without_token_returns_unauthorized(client: TestClient) -> None:
+    assert client.get(f"{API}/debts/summary").status_code == 401

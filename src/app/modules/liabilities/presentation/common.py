@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 from pydantic import BaseModel
 
-from app.modules.identity.public_api import CurrentUserDep
+from app.modules.auth.public_api import CurrentUserDep
 from app.modules.liabilities.application.dtos import (
     DebtDetailOutput,
     DebtPageOutput,

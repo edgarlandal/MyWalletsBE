@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from pwdlib import PasswordHash
 
 from app.core.config import get_settings
+from app.modules.auth.application.ports import TokenClaims
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_TYPE = "access"  # noqa: S105  # tipo de token, no un secreto
@@ -30,16 +31,21 @@ class JwtTokenService:
             "iat": now,
             "exp": now + timedelta(minutes=settings.jwt_access_token_expire_minutes),
             "type": ACCESS_TOKEN_TYPE,
+            "jti": str(uuid4()),
         }
         return jwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm=ALGORITHM)
 
-    def decode(self, token: str) -> UUID | None:
-        """Devuelve el id del usuario o None si el token es inválido o expiró."""
+    def decode(self, token: str) -> TokenClaims | None:
+        """Devuelve los claims del token o None si es inválido o expiró."""
         secret = get_settings().jwt_secret_key.get_secret_value()
         try:
             payload = jwt.decode(token, secret, algorithms=[ALGORITHM])
             if payload.get("type") != ACCESS_TOKEN_TYPE:
                 return None
-            return UUID(payload["sub"])
-        except (jwt.InvalidTokenError, ValueError, KeyError):
+            return TokenClaims(
+                user_id=UUID(payload["sub"]),
+                jti=UUID(payload["jti"]),
+                expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+            )
+        except (jwt.InvalidTokenError, ValueError, KeyError, TypeError):
             return None

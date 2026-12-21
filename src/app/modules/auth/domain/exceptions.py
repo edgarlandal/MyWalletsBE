@@ -1,4 +1,4 @@
-from app.shared.domain.exceptions import ConflictError, UnauthenticatedError
+from app.shared.domain.exceptions import ConflictError, UnauthenticatedError, ValidationError
 
 
 class EmailAlreadyRegisteredError(ConflictError):
@@ -19,3 +19,8 @@ class InvalidTokenError(UnauthenticatedError):
 class UserUnavailableError(UnauthenticatedError):
     def __init__(self) -> None:
         super().__init__("Usuario no disponible")
+
+
+class PasswordUnchangedError(ValidationError):
+    def __init__(self) -> None:
+        super().__init__("La nueva contraseña debe ser distinta de la actual")

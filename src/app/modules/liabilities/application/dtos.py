@@ -2,6 +2,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from app.modules.liabilities.domain.entities import CycleData, DebtData
 from app.shared.domain.amortization import Installment
@@ -53,3 +54,64 @@ class AmortizationOutput:
     items: list[Installment]
     missing: list[str]
     assumptions: list[str]
+
+
+@dataclass(frozen=True, slots=True)
+class DueItemOutput:
+    """Deuda con fecha de pago, vista desde la fecha del resumen."""
+
+    debt_id: UUID
+    name: str
+    kind: str
+    due_date: date
+    days_until_due: int
+    minimum_remaining: Decimal | None
+    no_interest_remaining: Decimal | None
+    monthly_payment: Decimal | None
+    amount_due: Decimal
+    cycle_status: str | None
+    is_card: bool
+    overdue: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SummaryCounts:
+    cards: int
+    loans: int
+    overdue: int
+    missing_statement: int
+
+
+@dataclass(frozen=True, slots=True)
+class CardsSummary:
+    total_balance: Decimal
+    total_credit_limit: Decimal
+    available_credit: Decimal
+    utilization: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
+class LoansSummary:
+    total_balance: Decimal
+    monthly_payment_total: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodSummary:
+    window_end: date
+    minimum_remaining_total: Decimal
+    no_interest_remaining_total: Decimal
+    loan_payments_total: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class DebtsSummaryOutput:
+    as_of: date
+    counts: SummaryCounts
+    total_balance: Decimal
+    credit_balance_total: Decimal
+    cards: CardsSummary
+    loans: LoansSummary
+    this_period: PeriodSummary
+    next_due: DueItemOutput | None
+    upcoming: list[DueItemOutput]

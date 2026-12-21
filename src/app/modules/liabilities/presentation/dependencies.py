@@ -17,6 +17,7 @@ from app.modules.liabilities.application.use_cases.get_amortization import GetAm
 from app.modules.liabilities.application.use_cases.get_current_cycle import GetCurrentCycleUseCase
 from app.modules.liabilities.application.use_cases.get_debt import GetDebtUseCase
 from app.modules.liabilities.application.use_cases.get_debt_detail import GetDebtDetailUseCase
+from app.modules.liabilities.application.use_cases.get_debts_summary import GetDebtsSummaryUseCase
 from app.modules.liabilities.application.use_cases.get_reminder_settings import (
     GetReminderSettingsUseCase,
 )
@@ -46,6 +47,12 @@ from app.shared.infrastructure.database import get_db
 from app.shared.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
 
 SessionDep = Annotated[Session, Depends(get_db)]
+
+
+def get_debts_summary(session: SessionDep) -> GetDebtsSummaryUseCase:
+    return GetDebtsSummaryUseCase(
+        SqlAlchemyLiabilityRepository(session), SystemClock(), SqlAlchemyUnitOfWork(session)
+    )
 
 
 def get_list_debts(session: SessionDep) -> ListDebtsUseCase:
@@ -159,6 +166,7 @@ def get_amortization() -> GetAmortizationUseCase:
 
 
 ListDebtsDep = Annotated[ListDebtsUseCase, Depends(get_list_debts)]
+GetDebtsSummaryDep = Annotated[GetDebtsSummaryUseCase, Depends(get_debts_summary)]
 GetDebtDep = Annotated[GetDebtUseCase, Depends(get_debt)]
 GetDebtDetailDep = Annotated[GetDebtDetailUseCase, Depends(get_debt_detail)]
 CreateDebtDep = Annotated[CreateDebtUseCase, Depends(get_create_debt)]

@@ -1,8 +1,8 @@
-from app.modules.identity.application.dtos import CredentialsInput
-from app.modules.identity.application.ports import PasswordHasher, TokenService
-from app.modules.identity.domain.entities import normalize_email
-from app.modules.identity.domain.exceptions import InvalidCredentialsError
-from app.modules.identity.domain.repositories import UserRepository
+from app.modules.auth.application.dtos import CredentialsInput
+from app.modules.auth.application.ports import PasswordHasher, TokenService
+from app.modules.auth.domain.entities import normalize_email
+from app.modules.auth.domain.exceptions import InvalidCredentialsError
+from app.modules.auth.domain.repositories import UserRepository
 
 
 class AuthenticateUserUseCase:
