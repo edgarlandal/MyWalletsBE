@@ -15,7 +15,7 @@ def clean_text(value: str) -> str:
     return normalized
 
 
-class AccountCreate(BaseModel):
+class AccountCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=120)
@@ -30,7 +30,7 @@ class AccountCreate(BaseModel):
         return clean_text(value)
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdateRequest(BaseModel):
     """Editable account fields; balance changes use the reconciliation endpoint."""
 
     model_config = ConfigDict(extra="forbid")
@@ -49,7 +49,7 @@ class AccountUpdate(BaseModel):
         return clean_text(value)
 
     @model_validator(mode="after")
-    def validate_patch(self) -> "AccountUpdate":
+    def validate_patch(self) -> "AccountUpdateRequest":
         if not self.model_fields_set:
             raise ValueError("Debe indicar al menos un campo para actualizar")
         if any(getattr(self, field) is None for field in self.model_fields_set):
@@ -69,14 +69,14 @@ class AccountResponse(BaseModel):
     is_archived: bool
 
 
-class BalanceAdjustment(BaseModel):
+class BalanceAdjustmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     note: str = Field(min_length=1, max_length=240)
 
 
-class TransactionCreate(BaseModel):
+class TransactionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     account_id: UUID

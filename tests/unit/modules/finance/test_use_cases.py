@@ -9,6 +9,7 @@ from app.modules.finance.application.dtos import (
     CreateAccountInput,
     CreateTransactionInput,
     LiabilityPaymentInput,
+    ListTransactionsQuery,
     UpdateAccountInput,
 )
 from app.modules.finance.application.use_cases.adjust_account_balance import (
@@ -180,7 +181,7 @@ def test_list_transactions_applies_pagination() -> None:
         )
 
     result = ListTransactionsUseCase(transactions).execute(
-        USER_ID, TransactionFilter(None, None, limit=2, offset=0)
+        USER_ID, ListTransactionsQuery(None, None, limit=2, offset=0)
     )
 
     assert len(result) == 2

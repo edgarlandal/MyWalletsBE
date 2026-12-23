@@ -22,7 +22,7 @@ FIRST_PRINTABLE_CODEPOINT = 32
 MAX_OFFSET_DAYS = 31
 
 
-class DebtCreate(BaseModel):
+class DebtCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=120)
@@ -71,7 +71,7 @@ class DebtCreate(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def validate_product(self) -> "DebtCreate":
+    def validate_product(self) -> "DebtCreateRequest":
         is_card = self.kind == "credit_card"
         if is_card != (self.credit_limit is not None):
             raise ValueError("Las tarjetas requieren límite y los préstamos no deben capturarlo")
@@ -108,19 +108,19 @@ class DebtCreate(BaseModel):
         return self
 
 
-class CardCreate(DebtCreate):
+class CardCreateRequest(DebtCreateRequest):
     """Alta de tarjeta de crédito: el tipo es fijo."""
 
     kind: Literal["credit_card"] = "credit_card"
 
 
-class LoanCreate(DebtCreate):
+class LoanCreateRequest(DebtCreateRequest):
     """Alta de préstamo o deuda no revolvente."""
 
     kind: LoanKindInput
 
 
-class DebtUpdate(BaseModel):
+class DebtUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
@@ -143,7 +143,7 @@ class DebtUpdate(BaseModel):
     expected_version: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
-    def require_change(self) -> "DebtUpdate":
+    def require_change(self) -> "DebtUpdateRequest":
         values = self.model_fields_set - {"expected_version"}
         if not values:
             raise ValueError("Indica al menos un campo para actualizar")
@@ -160,13 +160,17 @@ class DebtUpdate(BaseModel):
         return value
 
 
-class StatementCapture(BaseModel):
+class StatementCaptureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     statement_balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     minimum_payment: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     no_interest_payment: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
 
 
-class PaymentCreate(BaseModel):
+class PaymentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     paid_on: date
     source_account_id: UUID | None = None
@@ -175,7 +179,9 @@ class PaymentCreate(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
-class PaymentUpdate(BaseModel):
+class PaymentUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     paid_on: date | None = None
     source_account_id: UUID | None = None
@@ -184,7 +190,7 @@ class PaymentUpdate(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
-    def reject_null_required_changes(self) -> "PaymentUpdate":
+    def reject_null_required_changes(self) -> "PaymentUpdateRequest":
         for field in ("amount", "paid_on", "kind"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} no puede ser null")
@@ -193,15 +199,21 @@ class PaymentUpdate(BaseModel):
         return self
 
 
-class VoidPaymentRequest(BaseModel):
+class PaymentVoidRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reason: str = Field(min_length=1, max_length=240)
 
 
-class CreditBalanceApply(BaseModel):
+class CreditBalanceApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
 
 
-class ReminderSettingsInput(BaseModel):
+class ReminderSettingsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     statement_offsets: list[int] = Field(default_factory=lambda: [7, 3, 1, 0], max_length=8)
     due_offsets: list[int] = Field(default_factory=lambda: [7, 3, 1, 0], max_length=8)
     high_utilization_threshold: Decimal | None = Field(
@@ -219,12 +231,36 @@ class ReminderSettingsInput(BaseModel):
         return values
 
 
+class CycleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    statement_date: date
+    due_date: date
+    statement_balance: Decimal | None
+    minimum_payment: Decimal | None
+    no_interest_payment: Decimal | None
+    total_paid: Decimal
+    remaining_no_interest: Decimal | None
+    overpaid_amount: Decimal
+    status: str
+
+
+class CycleListResponse(BaseModel):
+    items: list[CycleResponse]
+
+
+class IssuerResponse(BaseModel):
+    id: str
+    name: str
+
+
 class DebtResponse(BaseModel):
     id: UUID
     name: str
     kind: str
     revolving: bool
-    issuer: dict[str, str] | None
+    issuer: IssuerResponse | None
     last_four_digits: str | None
     currency: str
     credit_limit: Decimal | None
@@ -240,7 +276,7 @@ class DebtResponse(BaseModel):
     next_due_date: date | None
     days_until_statement: int | None
     days_until_due: int | None
-    current_cycle: dict[str, object] | None
+    current_cycle: CycleResponse | None
     status: str
     notes: str | None
     balance_origin: str = "manual"
@@ -250,13 +286,49 @@ class DebtResponse(BaseModel):
     version: int
 
 
-class DebtPage(BaseModel):
-    items: list[dict[str, object]]
+class DebtPageResponse(BaseModel):
+    items: list[DebtResponse]
     next_cursor: str | None
     total: int
 
 
-class NotificationRead(BaseModel):
+class PaymentCalendarResponse(BaseModel):
+    statement_date: date | None
+    due_date: date | None
+    days_until_statement: int | None
+    days_until_due: int | None
+
+
+class ReminderSettingsResponse(BaseModel):
+    debt_id: UUID
+    statement_offsets: list[int]
+    due_offsets: list[int]
+    high_utilization_threshold: Decimal | None
+    enabled: bool
+
+
+class AmortizationRowResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    due_date: date | None
+    payment: Decimal
+    principal: Decimal
+    interest: Decimal
+    remaining_balance: Decimal
+
+
+class AmortizationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    items: list[AmortizationRowResponse]
+    missing: list[str]
+    assumptions: list[str]
+
+
+class NotificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     type: str
     debt_id: UUID
@@ -269,11 +341,25 @@ class NotificationRead(BaseModel):
     created_at: datetime
 
 
-class NotificationSnooze(BaseModel):
+class NotificationListResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    items: list[NotificationResponse]
+
+
+class GenerateNotificationsResponse(BaseModel):
+    created: int
+
+
+class NotificationSnoozeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     snoozed_until: date
 
 
 class PaymentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     debt_id: UUID
     cycle_id: UUID
@@ -286,6 +372,10 @@ class PaymentResponse(BaseModel):
     overpayment_amount: Decimal
     note: str | None
     created_at: datetime
+
+
+class PaymentListResponse(BaseModel):
+    items: list[PaymentResponse]
 
 
 CENT = Decimal("0.01")

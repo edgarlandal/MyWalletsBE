@@ -13,8 +13,6 @@ from app.modules.monthly_payments.application.dtos import (
     PaymentInput,
     PurchasePlanInput,
 )
-from app.modules.monthly_payments.domain.entities import Plan, PlanStatus
-from app.modules.monthly_payments.domain.schedule import ChargeType, InterestMethod
 from app.modules.monthly_payments.presentation.dependencies import (
     CancelPlanDep,
     CreateDeferralDep,
@@ -47,16 +45,14 @@ PAYMENT_NOTE = (
 )
 
 
-def _plan(plan: Plan) -> PlanResponse:
-    return PlanResponse.model_validate(plan)
-
-
 @router.post("/plans/manual", status_code=status.HTTP_201_CREATED)
 def create_manual_plan(
     body: ManualPlanCreateRequest, user: CurrentUserDep, use_case: CreateManualDep
 ) -> PlanResponse:
     rows = tuple((row.month, row.amount) for row in body.installments)
-    return _plan(use_case.execute(ManualPlanInput(user.id, body.debt_id, body.description, rows)))
+    return PlanResponse.model_validate(
+        use_case.execute(ManualPlanInput(user.id, body.debt_id, body.description, rows))
+    )
 
 
 @router.post("/plans/purchase", status_code=status.HTTP_201_CREATED)
@@ -71,10 +67,10 @@ def create_purchase_plan(
         term_months=body.term_months,
         purchase_date=body.purchase_date,
         annual_rate=body.annual_rate,
-        method=InterestMethod(body.method) if body.method else None,
+        method=body.method,
         first_month=body.first_month,
     )
-    return _plan(use_case.execute(data))
+    return PlanResponse.model_validate(use_case.execute(data))
 
 
 @router.post("/plans/deferral", status_code=status.HTTP_201_CREATED)
@@ -87,14 +83,14 @@ def create_deferral_plan(
         description=body.description,
         principal=body.principal,
         term_months=body.term_months,
-        charge_type=ChargeType(body.charge_type),
+        charge_type=body.charge_type,
         charge_value=body.charge_value,
         first_month=body.first_month,
     )
-    return _plan(use_case.execute(data))
+    return PlanResponse.model_validate(use_case.execute(data))
 
 
-@router.get("/plans")
+@router.get("/plans", status_code=status.HTTP_200_OK)
 def list_plans(
     user: CurrentUserDep,
     use_case: ListPlansDep,
@@ -103,13 +99,14 @@ def list_plans(
         Literal["active", "completed", "cancelled"] | None, Query(alias="status")
     ] = None,
 ) -> list[PlanResponse]:
-    plan_status = PlanStatus(status_filter) if status_filter else None
-    return [_plan(plan) for plan in use_case.execute(user.id, debt_id, plan_status)]
+    return [
+        PlanResponse.model_validate(p) for p in use_case.execute(user.id, debt_id, status_filter)
+    ]
 
 
-@router.get("/plans/{plan_id}")
+@router.get("/plans/{plan_id}", status_code=status.HTTP_200_OK)
 def get_plan(plan_id: UUID, user: CurrentUserDep, use_case: GetPlanDep) -> PlanResponse:
-    return _plan(use_case.execute(user.id, plan_id))
+    return PlanResponse.model_validate(use_case.execute(user.id, plan_id))
 
 
 @router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -118,17 +115,23 @@ def cancel_plan(plan_id: UUID, user: CurrentUserDep, use_case: CancelPlanDep) ->
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.patch("/installments/{installment_id}")
+@router.patch("/installments/{installment_id}", status_code=status.HTTP_200_OK)
 def update_installment(
     installment_id: UUID,
     body: InstallmentUpdateRequest,
     user: CurrentUserDep,
     use_case: UpdateInstallmentDep,
 ) -> PlanResponse:
-    return _plan(use_case.execute(user.id, installment_id, body.amount, body.month))
+    return PlanResponse.model_validate(
+        use_case.execute(user.id, installment_id, body.amount, body.month)
+    )
 
 
-@router.post("/installments/{installment_id}/payment", description=PAYMENT_NOTE)
+@router.post(
+    "/installments/{installment_id}/payment",
+    status_code=status.HTTP_200_OK,
+    description=PAYMENT_NOTE,
+)
 def pay_installment(
     installment_id: UUID,
     body: InstallmentPaymentRequest,
@@ -136,7 +139,7 @@ def pay_installment(
     use_case: PayInstallmentDep,
 ) -> PlanResponse:
     data = PaymentInput(user.id, installment_id, body.paid_on, body.amount, body.source_account_id)
-    return _plan(use_case.execute(data))
+    return PlanResponse.model_validate(use_case.execute(data))
 
 
 @router.delete("/installments/{installment_id}/payment", status_code=status.HTTP_204_NO_CONTENT)
@@ -147,7 +150,11 @@ def unpay_installment(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/debts/{debt_id}/months/{month}/payment", description=PAYMENT_NOTE)
+@router.post(
+    "/debts/{debt_id}/months/{month}/payment",
+    status_code=status.HTTP_200_OK,
+    description=PAYMENT_NOTE,
+)
 def pay_month(
     debt_id: UUID,
     month: Annotated[Month, Path()],
@@ -156,10 +163,10 @@ def pay_month(
     use_case: PayMonthDep,
 ) -> list[PlanResponse]:
     data = MonthPaymentInput(user.id, debt_id, month, body.paid_on, body.source_account_id)
-    return [_plan(plan) for plan in use_case.execute(data)]
+    return [PlanResponse.model_validate(plan) for plan in use_case.execute(data)]
 
 
-@router.get("/calendar")
+@router.get("/calendar", status_code=status.HTTP_200_OK)
 def calendar(
     user: CurrentUserDep,
     use_case: GetCalendarDep,

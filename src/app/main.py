@@ -10,12 +10,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.modules.auth.presentation.router import router as auth_router
 from app.modules.finance.presentation.router import router as finance_router
-from app.modules.liabilities.presentation.cards_router import router as cards_router
-from app.modules.liabilities.presentation.debts_router import router as debts_router
-from app.modules.liabilities.presentation.router import internal_router as liability_internal_router
-from app.modules.liabilities.presentation.router import (
-    notification_router as liability_notification_router,
-)
+from app.modules.liabilities.presentation.router import router as liabilities_router
 from app.modules.monthly_payments.presentation.router import router as monthly_payments_router
 from app.modules.receivables.presentation.router import router as receivables_router
 from app.shared.infrastructure.database import engine
@@ -41,10 +36,7 @@ app.add_middleware(
 )
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(finance_router, prefix=settings.api_v1_prefix)
-app.include_router(cards_router, prefix=settings.api_v1_prefix)
-app.include_router(debts_router, prefix=settings.api_v1_prefix)
-app.include_router(liability_notification_router, prefix=settings.api_v1_prefix)
-app.include_router(liability_internal_router, prefix=settings.api_v1_prefix)
+app.include_router(liabilities_router, prefix=settings.api_v1_prefix)
 app.include_router(monthly_payments_router, prefix=settings.api_v1_prefix)
 app.include_router(receivables_router, prefix=settings.api_v1_prefix)
 

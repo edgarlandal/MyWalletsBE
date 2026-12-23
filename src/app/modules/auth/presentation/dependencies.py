@@ -56,3 +56,7 @@ def current_user(token: TokenDep, session: SessionDep) -> UserOutput:
 
 
 CurrentUserDep = Annotated[UserOutput, Depends(current_user)]
+RegisterUserDep = Annotated[RegisterUserUseCase, Depends(get_register_user_use_case)]
+AuthenticateUserDep = Annotated[AuthenticateUserUseCase, Depends(get_authenticate_user_use_case)]
+LogoutUserDep = Annotated[LogoutUserUseCase, Depends(get_logout_user_use_case)]
+ChangePasswordDep = Annotated[ChangePasswordUseCase, Depends(get_change_password_use_case)]

@@ -5,7 +5,7 @@ from app.modules.monthly_payments.domain.entities import Plan
 from app.modules.monthly_payments.domain.exceptions import MonthlyPaymentValidationError
 from app.modules.monthly_payments.domain.months import add_months, month_start
 from app.modules.monthly_payments.domain.repositories import MonthlyPaymentRepository
-from app.modules.monthly_payments.domain.schedule import PlanKind, purchase_amounts
+from app.modules.monthly_payments.domain.schedule import InterestMethod, PlanKind, purchase_amounts
 from app.shared.application.unit_of_work import AbstractUnitOfWork
 
 
@@ -34,7 +34,8 @@ class CreatePurchasePlanUseCase:
         first_month = month_start(data.first_month or add_months(purchase_month, 1))
         if first_month < purchase_month:
             raise MonthlyPaymentValidationError("El primer mes no puede ser antes de la compra")
-        amounts = purchase_amounts(data.total, data.term_months, data.annual_rate, data.method)
+        method = InterestMethod(data.method) if data.method else None
+        amounts = purchase_amounts(data.total, data.term_months, data.annual_rate, method)
         with self._uow:
             plan = Plan.build(
                 user_id=data.user_id,
@@ -47,7 +48,7 @@ class CreatePurchasePlanUseCase:
                 first_month=first_month,
                 purchase_date=data.purchase_date,
                 annual_rate=data.annual_rate,
-                method=data.method,
+                method=method,
             )
             _, plan.monthly_applied = adjust_debt(
                 self._debts,

@@ -1,10 +1,12 @@
 """Cableado de los casos de uso de deudas con sus adaptadores concretos."""
 
+import secrets
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.modules.liabilities.application.use_cases.apply_credit_balance import (
     ApplyCreditBalanceUseCase,
 )
@@ -195,3 +197,19 @@ MarkNotificationReadDep = Annotated[
 ]
 SnoozeNotificationDep = Annotated[SnoozeNotificationUseCase, Depends(get_snooze_notification)]
 GetAmortizationDep = Annotated[GetAmortizationUseCase, Depends(get_amortization)]
+
+
+def require_service_token(
+    service_token: Annotated[str | None, Header(alias="X-Service-Token")] = None,
+) -> None:
+    """Protege los endpoints internos con el token de servicio configurado."""
+    expected = get_settings().internal_service_token
+    if not expected:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "La generación interna no está configurada"
+        )
+    if service_token is None or not secrets.compare_digest(service_token, expected):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credencial de servicio inválida")
+
+
+ServiceTokenDep = Annotated[None, Depends(require_service_token)]

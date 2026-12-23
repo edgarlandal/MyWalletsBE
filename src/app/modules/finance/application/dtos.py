@@ -20,6 +20,14 @@ class CreateAccountInput:
 
 
 @dataclass(frozen=True, slots=True)
+class ListTransactionsQuery:
+    from_date: date | None
+    to_date: date | None
+    limit: int
+    offset: int
+
+
+@dataclass(frozen=True, slots=True)
 class UpdateAccountInput:
     """None significa 'sin cambio'; el schema HTTP rechaza null explícito."""
 

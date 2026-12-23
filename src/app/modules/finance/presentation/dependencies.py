@@ -65,3 +65,13 @@ def get_create_transaction(session: SessionDep) -> CreateTransactionUseCase:
 
 def get_dashboard_summary(session: SessionDep) -> GetDashboardSummaryUseCase:
     return GetDashboardSummaryUseCase(SqlAlchemyAccountRepository(session))
+
+
+ListAccountsDep = Annotated[ListAccountsUseCase, Depends(get_list_accounts)]
+CreateAccountDep = Annotated[CreateAccountUseCase, Depends(get_create_account)]
+UpdateAccountDep = Annotated[UpdateAccountUseCase, Depends(get_update_account)]
+GetAccountYieldDep = Annotated[GetAccountYieldUseCase, Depends(get_account_yield)]
+AdjustBalanceDep = Annotated[AdjustAccountBalanceUseCase, Depends(get_adjust_balance)]
+ListTransactionsDep = Annotated[ListTransactionsUseCase, Depends(get_list_transactions)]
+CreateTransactionDep = Annotated[CreateTransactionUseCase, Depends(get_create_transaction)]
+GetDashboardSummaryDep = Annotated[GetDashboardSummaryUseCase, Depends(get_dashboard_summary)]

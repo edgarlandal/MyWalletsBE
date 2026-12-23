@@ -2,12 +2,12 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 
 from app.modules.liabilities.application.dtos import ListDebtsQuery
+from app.modules.liabilities.application.services import LOAN_KINDS
 from app.modules.liabilities.domain.entities import DebtData
 from app.modules.liabilities.presentation.common import (
-    LOAN_SCOPE,
     CurrentUser,
     page_response,
     register_shared_routes,
@@ -19,54 +19,44 @@ from app.modules.liabilities.presentation.dependencies import (
     ListDebtsDep,
 )
 from app.modules.liabilities.presentation.schemas import (
-    DebtPage,
+    AmortizationResponse,
+    DebtPageResponse,
     DebtsSummaryResponse,
-    LoanCreate,
+    LoanCreateRequest,
     LoanKindInput,
 )
 
 router = APIRouter(prefix="/debts", tags=["Deudas"])
-ScopedLoan = Annotated[DebtData, Depends(scoped_debt_loader(LOAN_SCOPE, "debt_id"))]
+ScopedLoan = Annotated[DebtData, Depends(scoped_debt_loader(LOAN_KINDS, "debt_id"))]
 
 
-@router.get("")
+@router.get("", status_code=status.HTTP_200_OK)
 def list_debts(
     use_case: ListDebtsDep,
     user: CurrentUser,
     kind: LoanKindInput | None = None,
-    status: Literal["active", "settled", "archived"] | None = None,
+    status_filter: Annotated[
+        Literal["active", "settled", "archived"] | None, Query(alias="status")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> DebtPage:
-    kinds = frozenset({kind}) if kind else LOAN_SCOPE.kinds
-    return page_response(use_case.execute(user.id, ListDebtsQuery(kinds, status, limit, offset)))
+) -> DebtPageResponse:
+    kinds = frozenset({kind}) if kind else LOAN_KINDS
+    query = ListDebtsQuery(kinds, status_filter, limit, offset)
+    return page_response(use_case.execute(user.id, query))
 
 
 # Va antes de register_shared_routes: si no, "summary" se toma como {debt_id}.
-@router.get("/summary")
+@router.get("/summary", status_code=status.HTTP_200_OK)
 def debts_summary(use_case: GetDebtsSummaryDep, user: CurrentUser) -> DebtsSummaryResponse:
     """Resumen de tarjetas y préstamos activos (incluye tarjetas aunque viva en /debts)."""
     return DebtsSummaryResponse.model_validate(use_case.execute(user.id))
 
 
-register_shared_routes(router, LOAN_SCOPE, LoanCreate, "debt_id")
+register_shared_routes(router, LOAN_KINDS, LoanCreateRequest, "debt_id")
 
 
-@router.get("/{debt_id}/amortization")  # noqa: FAST003  # debt_id va a ScopedLoan
-def amortization(loan: ScopedLoan, use_case: GetAmortizationDep) -> dict[str, object]:
-    result = use_case.execute(loan)
-    return {
-        "items": [
-            {
-                "number": item.number,
-                "due_date": item.due_date,
-                "payment": item.payment,
-                "principal": item.principal,
-                "interest": item.interest,
-                "remaining_balance": item.remaining_balance,
-            }
-            for item in result.items
-        ],
-        "missing": result.missing,
-        "assumptions": result.assumptions,
-    }
+# debt_id lo consume ScopedLoan.
+@router.get("/{debt_id}/amortization", status_code=status.HTTP_200_OK)  # noqa: FAST003
+def amortization(loan: ScopedLoan, use_case: GetAmortizationDep) -> AmortizationResponse:
+    return AmortizationResponse.model_validate(use_case.execute(loan))

@@ -6,6 +6,7 @@ from app.modules.monthly_payments.domain.exceptions import MonthlyPaymentValidat
 from app.modules.monthly_payments.domain.months import add_months, month_start
 from app.modules.monthly_payments.domain.repositories import MonthlyPaymentRepository
 from app.modules.monthly_payments.domain.schedule import (
+    ChargeType,
     PlanKind,
     deferral_charge,
     split_evenly,
@@ -32,7 +33,8 @@ class CreateDeferralPlanUseCase:
         if data.principal <= 0:
             raise MonthlyPaymentValidationError("El monto diferido debe ser mayor que cero")
         validate_term(data.term_months)
-        charge = deferral_charge(data.principal, data.charge_type, data.charge_value)
+        charge_type = ChargeType(data.charge_type)
+        charge = deferral_charge(data.principal, charge_type, data.charge_value)
         first_month = month_start(
             data.first_month or add_months(month_start(self._clock.today()), 1)
         )
@@ -49,7 +51,7 @@ class CreateDeferralPlanUseCase:
                 charge=charge,
                 amounts=split_evenly(data.principal + charge, data.term_months),
                 first_month=first_month,
-                charge_type=data.charge_type,
+                charge_type=charge_type,
                 charge_value=data.charge_value,
             )
             _, plan.monthly_applied = adjust_debt(

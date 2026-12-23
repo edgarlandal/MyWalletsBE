@@ -22,7 +22,7 @@ from app.modules.receivables.presentation.schemas import (
 router = APIRouter(prefix="/receivables", tags=["Me deben"])
 
 
-@router.get("")
+@router.get("", status_code=status.HTTP_200_OK)
 def list_receivables(user: CurrentUserDep, use_case: ListDep) -> ReceivableListResponse:
     """Registros y `total_pending`; el front lo resta de la deuda total."""
     return ReceivableListResponse.model_validate(use_case.execute(user.id))
@@ -36,7 +36,7 @@ def create_receivable(
     return ReceivableResponse.model_validate(use_case.execute(data))
 
 
-@router.post("/{receivable_id}/payments")
+@router.post("/{receivable_id}/payments", status_code=status.HTTP_200_OK)
 def register_payment(
     receivable_id: UUID,
     body: ReceivablePaymentRequest,

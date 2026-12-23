@@ -4,7 +4,6 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.modules.monthly_payments.domain.repositories import CalendarEntry
-from app.modules.monthly_payments.domain.schedule import ChargeType, InterestMethod
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +23,7 @@ class PurchasePlanInput:
     term_months: int
     purchase_date: date
     annual_rate: Decimal = Decimal("0")
-    method: InterestMethod | None = None
+    method: str | None = None
     first_month: date | None = None
 
 
@@ -35,7 +34,7 @@ class DeferralPlanInput:
     description: str
     principal: Decimal
     term_months: int
-    charge_type: ChargeType
+    charge_type: str
     charge_value: Decimal
     first_month: date | None = None
 

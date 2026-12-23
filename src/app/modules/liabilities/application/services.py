@@ -168,3 +168,7 @@ def build_detail(
         ),
         next_due_date=cycle.due_date if cycle else debt.next_due_date,
     )
+
+
+CARD_KINDS = frozenset({DebtKind.CREDIT_CARD.value})
+LOAN_KINDS = frozenset(kind.value for kind in DebtKind) - CARD_KINDS
