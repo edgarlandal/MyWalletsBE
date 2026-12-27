@@ -26,7 +26,7 @@ class AdjustAccountBalanceUseCase:
         self, user_id: UUID, account_id: UUID, balance: Decimal, note: str
     ) -> AccountOutput:
         with self._uow:
-            account = require_account(self._accounts, user_id, account_id)
+            account = require_account(self._accounts, user_id, account_id, lock=True)
             previous = account.balance
             account.balance = balance
             self._accounts.save(account)

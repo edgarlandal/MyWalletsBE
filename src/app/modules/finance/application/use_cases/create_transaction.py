@@ -22,7 +22,7 @@ class CreateTransactionUseCase:
 
     def execute(self, user_id: UUID, data: CreateTransactionInput) -> TransactionOutput:
         with self._uow:
-            account = require_account(self._accounts, user_id, data.account_id)
+            account = require_account(self._accounts, user_id, data.account_id, lock=True)
             account.ensure_active("No se pueden registrar movimientos en una cuenta archivada")
             transaction = Transaction(
                 user_id=user_id,

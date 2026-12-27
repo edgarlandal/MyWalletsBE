@@ -50,8 +50,10 @@ USER_ID = uuid4()
 class InMemoryAccounts(AccountRepository):
     def __init__(self, *accounts: Account) -> None:
         self.items = {a.id: a for a in accounts}
+        self.locks: list[bool] = []
 
     def get(self, user_id: UUID, account_id: UUID, lock: bool = False) -> Account | None:
+        self.locks.append(lock)
         account = self.items.get(account_id)
         return account if account and account.user_id == user_id else None
 
@@ -110,6 +112,8 @@ def test_update_account_only_changes_given_fields() -> None:
     )
 
     assert (result.name, result.is_archived, result.product_type) == ("Nueva", True, "checking")
+    # Guardar reescribe toda la cuenta: sin bloqueo podría pisar un saldo recién cambiado.
+    assert accounts.locks == [True]
     assert uow.commits == 1
 
 

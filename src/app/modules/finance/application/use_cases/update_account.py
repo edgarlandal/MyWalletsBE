@@ -16,7 +16,7 @@ class UpdateAccountUseCase:
 
     def execute(self, user_id: UUID, account_id: UUID, data: UpdateAccountInput) -> AccountOutput:
         with self._uow:
-            account = require_account(self._accounts, user_id, account_id)
+            account = require_account(self._accounts, user_id, account_id, lock=True)
             for name, value in asdict(data).items():
                 if value is not None:
                     setattr(account, name, value)
