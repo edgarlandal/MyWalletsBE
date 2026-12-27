@@ -1,0 +1,62 @@
+from typing import Annotated
+
+from fastapi import Depends
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session
+
+from app.core.security import Argon2PasswordHasher, JwtTokenService
+from app.modules.auth.application.dtos import UserOutput
+from app.modules.auth.application.use_cases.authenticate_user import AuthenticateUserUseCase
+from app.modules.auth.application.use_cases.change_password import ChangePasswordUseCase
+from app.modules.auth.application.use_cases.get_current_user import GetCurrentUserUseCase
+from app.modules.auth.application.use_cases.logout_user import LogoutUserUseCase
+from app.modules.auth.application.use_cases.register_user import RegisterUserUseCase
+from app.modules.auth.infrastructure.repositories import (
+    SqlAlchemyRevokedTokenRepository,
+    SqlAlchemyUserRepository,
+)
+from app.shared.infrastructure.database import get_db
+from app.shared.infrastructure.unit_of_work import SqlAlchemyUnitOfWork
+
+SessionDep = Annotated[Session, Depends(get_db)]
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+TokenDep = Annotated[str, Depends(oauth2_scheme)]
+
+
+def get_register_user_use_case(session: SessionDep) -> RegisterUserUseCase:
+    return RegisterUserUseCase(
+        SqlAlchemyUserRepository(session), SqlAlchemyUnitOfWork(session), Argon2PasswordHasher()
+    )
+
+
+def get_change_password_use_case(session: SessionDep) -> ChangePasswordUseCase:
+    return ChangePasswordUseCase(
+        SqlAlchemyUserRepository(session), SqlAlchemyUnitOfWork(session), Argon2PasswordHasher()
+    )
+
+
+def get_authenticate_user_use_case(session: SessionDep) -> AuthenticateUserUseCase:
+    return AuthenticateUserUseCase(
+        SqlAlchemyUserRepository(session), Argon2PasswordHasher(), JwtTokenService()
+    )
+
+
+def get_logout_user_use_case(session: SessionDep) -> LogoutUserUseCase:
+    return LogoutUserUseCase(
+        SqlAlchemyRevokedTokenRepository(session), SqlAlchemyUnitOfWork(session), JwtTokenService()
+    )
+
+
+def current_user(token: TokenDep, session: SessionDep) -> UserOutput:
+    return GetCurrentUserUseCase(
+        SqlAlchemyUserRepository(session),
+        SqlAlchemyRevokedTokenRepository(session),
+        JwtTokenService(),
+    ).execute(token)
+
+
+CurrentUserDep = Annotated[UserOutput, Depends(current_user)]
+RegisterUserDep = Annotated[RegisterUserUseCase, Depends(get_register_user_use_case)]
+AuthenticateUserDep = Annotated[AuthenticateUserUseCase, Depends(get_authenticate_user_use_case)]
+LogoutUserDep = Annotated[LogoutUserUseCase, Depends(get_logout_user_use_case)]
+ChangePasswordDep = Annotated[ChangePasswordUseCase, Depends(get_change_password_use_case)]

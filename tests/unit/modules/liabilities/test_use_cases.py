@@ -4,10 +4,11 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
+from tests.fakes import FakeUnitOfWork
 
-from app.modules.liabilities.application.dto import CycleData, DebtData, PaymentData
-from app.modules.liabilities.application.use_cases import LiabilityUseCases
-from app.modules.liabilities.domain.errors import LiabilityValidationError
+from app.modules.liabilities.application.use_cases.register_payment import RegisterPaymentUseCase
+from app.modules.liabilities.domain.entities import CycleData, DebtData, PaymentData
+from app.modules.liabilities.domain.exceptions import LiabilityValidationError
 
 USER_ID = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 DEBT_ID = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
@@ -45,7 +46,7 @@ def debt_data() -> DebtData:
         cat=None,
         term_months=None,
         amortization_method=None,
-        installment_amount=None,
+        monthly_payment=Decimal("0"),
         payments_made=0,
         start_date=None,
         next_due_date=None,
@@ -110,9 +111,10 @@ class FakeRepository:
 
 def test_register_payment_delegates_valid_non_future_payment():
     repository = FakeRepository()
-    use_cases = LiabilityUseCases(repository, FixedClock())
+    uow = FakeUnitOfWork()
+    use_case = RegisterPaymentUseCase(repository, FixedClock(), uow)
 
-    payment = use_cases.register_payment(
+    payment = use_case.execute(
         USER_ID,
         DEBT_ID,
         CYCLE_ID,
@@ -122,14 +124,16 @@ def test_register_payment_delegates_valid_non_future_payment():
 
     assert payment.amount == Decimal("250")
     assert repository.registered is True
+    assert uow.commits == 1
 
 
 def test_register_payment_rejects_future_dates_before_persistence():
     repository = FakeRepository()
-    use_cases = LiabilityUseCases(repository, FixedClock())
+    uow = FakeUnitOfWork()
+    use_case = RegisterPaymentUseCase(repository, FixedClock(), uow)
 
     with pytest.raises(LiabilityValidationError, match="no puede ser futura"):
-        use_cases.register_payment(
+        use_case.execute(
             USER_ID,
             DEBT_ID,
             CYCLE_ID,
@@ -138,6 +142,7 @@ def test_register_payment_rejects_future_dates_before_persistence():
         )
 
     assert repository.registered is False
+    assert (uow.commits, uow.rollbacks) == (0, 1)
 
 
 def test_debt_data_reports_available_credit_with_credit_balance():

@@ -2,7 +2,7 @@
 
 ## Resumen
 
-El proyecto sigue Clean Architecture dentro de un monolito modular. FastAPI/SQLAlchemy/PostgreSQL son adaptadores externos; reglas de aplicación y dominio permanecen organizadas por módulo (`identity`, `finance`). El sistema usa persistencia síncrona para reducir complejidad operativa del MVP.
+El proyecto sigue Clean Architecture dentro de un monolito modular. FastAPI/SQLAlchemy/PostgreSQL son adaptadores externos; reglas de aplicación y dominio permanecen organizadas por módulo (`identity`, `finance`, `liabilities`), cada uno con capas `domain`, `application`, `infrastructure` y `presentation`, y un `public_api.py` como único punto de acceso para los demás módulos (ver `AGENTS.md`). El sistema usa persistencia síncrona para reducir complejidad operativa del MVP (desviación consciente de AGENTS.md, que pide async).
 
 ```text
 Cliente HTTP
@@ -22,6 +22,8 @@ La implementación actual tiene una separación inicial por módulos, pero aún 
 
 - **Identity:** usuario, registro, autenticación y principal autenticado.
 - **Finance:** cuentas, movimientos, conciliación manual y proyección de rendimiento.
+- **Liabilities (Deudas):** tarjetas y préstamos, ciclos de corte y pago, abonos sueltos y recordatorios.
+- **Monthly payments (Pagos mensuales):** planes mes a mes por deuda (manual, compra a meses, diferido), vista por meses y pago de mensualidades. Ajusta la deuda total vía `liabilities/public_api.py` y descuenta de cuentas vía `finance/public_api.py` en la misma transacción. Las mensualidades se marcan solo aquí; el pago de ciclo de Deudas es para abonos sueltos (usar ambos descuenta dos veces). Reemplaza el antiguo `/cards/{id}/installment-plans`; la tabla `installment_plans` se conserva porque `debt_payments.installment_plan_id` la referencia.
 - **Core:** configuración, seguridad criptográfica y sesión de base de datos.
 - **Presentation:** validación de entrada, HTTP y serialización; no debe alojar reglas contables.
 
@@ -59,7 +61,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 1. La mutación de cuenta y alta del movimiento usan una sesión transaccional SQLAlchemy, pero requieren ampliar validaciones y auditoría para editar/anular movimientos y recalcular balances.
 2. Ajuste manual está representado como tipo de movimiento; un modelo dedicado de conciliación evitaría confundir saldo absoluto con delta.
 3. No hay manejo de idempotencia, doble asiento ni transferencias entre cuentas.
-4. `create_all` de desarrollo sirve para arranque local; los entornos desplegados deben usar exclusivamente migraciones.
+4. El esquema solo cambia vía Alembic (`migrations/`); no se usa `create_all` fuera de tests.
 5. Los valores JWT por defecto son para desarrollo; desplegar requiere secreto externo aleatorio y HTTPS.
 
 ## Evolución recomendada
