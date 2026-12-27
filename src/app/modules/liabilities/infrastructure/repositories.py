@@ -310,13 +310,13 @@ class SqlAlchemyLiabilityRepository:
             note=values.get("note"),
         )
         debt_record.current_balance -= amount - overpayment
+        # El pago va antes del recálculo: el saldo a favor se suma desde los pagos guardados.
+        self._session.add(payment)
         self._session.flush()
         self._recalculate_credit_balance(debt_record)
         if debt_record.current_balance == 0 and debt_record.status == "active":
             debt_record.status = "settled"
         debt_record.version += 1
-        self._session.add(payment)
-        self._session.flush()
         self._session.add(
             DebtAuditRecord(
                 user_id=user_id,

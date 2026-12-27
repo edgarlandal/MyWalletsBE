@@ -130,3 +130,20 @@ def test_overpaid_payment_void_restores_debt_without_credit(client, auth_headers
 
     assert payment["overpayment_amount"] == "50.00"
     assert state(client, auth_headers, card_id) == ("100.00", "0.00", "active")
+
+
+def test_overpayment_becomes_credit_balance_immediately(client, auth_headers):
+    card_id = create_card(client, auth_headers, "100")["id"]
+
+    pay(client, auth_headers, card_id, "150")
+
+    assert state(client, auth_headers, card_id) == ("0.00", "50.00", "settled")
+
+
+def test_overpayments_accumulate_credit_balance(client, auth_headers):
+    card_id = create_card(client, auth_headers, "100")["id"]
+
+    pay(client, auth_headers, card_id, "150")
+    pay(client, auth_headers, card_id, "20")
+
+    assert state(client, auth_headers, card_id) == ("0.00", "70.00", "settled")
