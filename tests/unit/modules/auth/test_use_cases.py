@@ -50,11 +50,28 @@ class InMemoryRevokedTokenRepository(RevokedTokenRepository):
         self.revoked[jti] = expires_at
 
 
+class FakeThrottle:
+    def __init__(self) -> None:
+        self.started: list[tuple[str, str]] = []
+        self.succeeded: list[tuple[str, str]] = []
+
+    def start(self, email: str, client: str) -> None:
+        self.started.append((email, client))
+
+    def succeed(self, email: str, client: str) -> None:
+        self.succeeded.append((email, client))
+
+
 class FakeHasher:
+    def __init__(self) -> None:
+        self.work = 0
+
     def hash(self, raw: str) -> str:
+        self.work += 1
         return f"hashed:{raw}"
 
     def verify(self, raw: str, hashed: str) -> bool:
+        self.work += 1
         return hashed == f"hashed:{raw}"
 
 
@@ -111,11 +128,14 @@ def test_register_user_duplicate_email_raises_conflict() -> None:
 def test_authenticate_user_valid_credentials_returns_token() -> None:
     repo, user = seeded()
 
-    token = AuthenticateUserUseCase(repo, FakeHasher(), FakeTokens()).execute(
-        CredentialsInput("ana@example.com", "secret-password")
+    throttle = FakeThrottle()
+
+    token = AuthenticateUserUseCase(repo, FakeHasher(), FakeTokens(), throttle).execute(
+        CredentialsInput("Ana@example.com", "secret-password"), "1.1.1.1"
     )
 
     assert token == str(user.id)
+    assert throttle.succeeded == [("ana@example.com", "1.1.1.1")]
 
 
 @pytest.mark.parametrize(
@@ -130,11 +150,16 @@ def test_authenticate_user_bad_credentials_raises(
     email: str, password: str, is_active: bool
 ) -> None:
     repo, _ = seeded(is_active)
+    hasher, throttle = FakeHasher(), FakeThrottle()
 
     with pytest.raises(InvalidCredentialsError):
-        AuthenticateUserUseCase(repo, FakeHasher(), FakeTokens()).execute(
-            CredentialsInput(email, password)
+        AuthenticateUserUseCase(repo, hasher, FakeTokens(), throttle).execute(
+            CredentialsInput(email, password), "1.1.1.1"
         )
+
+    # Mismo trabajo de hash en todos los casos: el tiempo no revela si el correo existe.
+    assert hasher.work == 1
+    assert (len(throttle.started), throttle.succeeded) == (1, [])
 
 
 def test_get_current_user_valid_token_returns_user() -> None:

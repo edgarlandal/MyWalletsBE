@@ -10,6 +10,8 @@ from sqlalchemy.pool import StaticPool
 from tests.fakes import TODAY
 
 from app.main import app
+from app.modules.auth.infrastructure.login_throttle import InMemoryLoginThrottle
+from app.modules.auth.presentation.dependencies import get_login_throttle
 from app.modules.liabilities.infrastructure.clock import SystemClock
 from app.modules.monthly_payments.infrastructure.clock import MexicoCityClock
 from app.shared.infrastructure.base_model import Base
@@ -29,7 +31,9 @@ def _client(engine: Engine) -> Iterator[TestClient]:
         with factory() as session:
             yield session
 
+    throttle = InMemoryLoginThrottle()  # contadores nuevos por test
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_login_throttle] = lambda: throttle
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

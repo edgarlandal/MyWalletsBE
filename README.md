@@ -13,7 +13,7 @@ Backend inicial para finanzas personales, basado en los requerimientos del archi
 
 ## Inicio local
 
-1. Copia `.env.example` a `.env` y configura `JWT_SECRET_KEY` con un secreto aleatorio de al menos 32 bytes.
+1. Copia `.env.example` a `.env` y configura `JWT_SECRET_KEY` con un secreto aleatorio (`python -c "import secrets; print(secrets.token_urlsafe(48))"`); la API no arranca con el valor de ejemplo. Cambia también `POSTGRES_PASSWORD` y la contraseña dentro de `DATABASE_URL`: deben coincidir.
 2. Ejecuta `docker compose up --build -d`.
 3. La API queda en `http://localhost:8000`; OpenAPI en `/docs`.
 
@@ -35,7 +35,7 @@ Las tasas se expresan como fracción decimal (por ejemplo `0.10` equivale a 10% 
 
 ## Seguridad y límites actuales
 
-El MVP usa JWT bearer y Argon2id. Para despliegue público hacen falta verificación de correo, refresh rotatorio y revocable, recuperación de contraseña, rate limiting, TLS, gestión externa de secretos, auditoría completa y política de exportación/eliminación. No se guardan credenciales bancarias ni números completos de tarjetas.
+El MVP usa JWT bearer y Argon2id. Para despliegue público hacen falta verificación de correo, refresh rotatorio y revocable, recuperación de contraseña, TLS, gestión externa de secretos, auditoría completa y política de exportación/eliminación. El login permite 5 fallos por correo e IP (50 por IP) cada 15 minutos; los contadores viven en cada proceso, y tras un proxy hay que definir `FORWARDED_ALLOW_IPS`. No se guardan credenciales bancarias ni números completos de tarjetas.
 
 ## Calidad
 

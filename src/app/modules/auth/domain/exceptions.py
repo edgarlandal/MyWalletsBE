@@ -1,4 +1,9 @@
-from app.shared.domain.exceptions import ConflictError, UnauthenticatedError, ValidationError
+from app.shared.domain.exceptions import (
+    ConflictError,
+    RateLimitedError,
+    UnauthenticatedError,
+    ValidationError,
+)
 
 
 class EmailAlreadyRegisteredError(ConflictError):
@@ -9,6 +14,11 @@ class EmailAlreadyRegisteredError(ConflictError):
 class InvalidCredentialsError(UnauthenticatedError):
     def __init__(self) -> None:
         super().__init__("Credenciales inválidas")
+
+
+class TooManyLoginAttemptsError(RateLimitedError):
+    def __init__(self) -> None:
+        super().__init__("Demasiados intentos fallidos; espera 15 minutos")
 
 
 class InvalidTokenError(UnauthenticatedError):

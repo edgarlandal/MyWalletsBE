@@ -123,3 +123,15 @@ def test_change_password_without_token_returns_unauthorized(client: TestClient) 
     )
 
     assert response.status_code == 401
+
+
+def test_login_repeated_failures_are_rate_limited(client: TestClient) -> None:
+    client.post("/api/v1/auth/register", json=CREDENTIALS)
+    wrong = {**CREDENTIALS, "password": "otra-clave-mala"}
+
+    codes = [client.post("/api/v1/auth/login", json=wrong).status_code for _ in range(5)]
+    blocked = client.post("/api/v1/auth/login", json=CREDENTIALS)
+
+    assert codes == [401] * 5
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "rate_limited"

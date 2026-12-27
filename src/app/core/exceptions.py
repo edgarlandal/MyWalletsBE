@@ -11,6 +11,7 @@ from app.shared.domain.exceptions import (
     DomainError,
     NotFoundError,
     PermissionDeniedError,
+    RateLimitedError,
     UnauthenticatedError,
     ValidationError,
 )
@@ -31,6 +32,7 @@ DOMAIN_STATUS: dict[type[DomainError], int] = {
     ValidationError: 422,
     PermissionDeniedError: 403,
     UnauthenticatedError: 401,
+    RateLimitedError: 429,
 }
 
 

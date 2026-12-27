@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from app.modules.auth.application.dtos import ChangePasswordInput, CredentialsInput
 from app.modules.auth.presentation.dependencies import (
@@ -27,8 +27,9 @@ def register(payload: RegisterRequest, use_case: RegisterUserDep) -> UserRespons
 
 
 @router.post("/login", status_code=status.HTTP_200_OK)
-def login(payload: LoginRequest, use_case: AuthenticateUserDep) -> TokenResponse:
-    token = use_case.execute(CredentialsInput(str(payload.email), payload.password))
+def login(payload: LoginRequest, request: Request, use_case: AuthenticateUserDep) -> TokenResponse:
+    client = request.client.host if request.client else ""
+    token = use_case.execute(CredentialsInput(str(payload.email), payload.password), client)
     return TokenResponse(access_token=token)
 
 

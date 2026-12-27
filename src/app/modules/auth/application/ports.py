@@ -17,6 +17,12 @@ class TokenClaims:
     expires_at: datetime
 
 
+class LoginThrottle(Protocol):
+    def start(self, email: str, client: str) -> None: ...
+
+    def succeed(self, email: str, client: str) -> None: ...
+
+
 class TokenService(Protocol):
     def issue(self, user_id: UUID) -> str: ...
 

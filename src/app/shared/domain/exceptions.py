@@ -25,3 +25,7 @@ class PermissionDeniedError(DomainError):
 
 class UnauthenticatedError(DomainError):
     pass
+
+
+class RateLimitedError(DomainError):
+    pass
