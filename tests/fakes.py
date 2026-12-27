@@ -1,4 +1,9 @@
+from datetime import date
+
 from app.shared.application.unit_of_work import AbstractUnitOfWork
+
+# Día fijo para los e2e: entre el corte (5) y la fecha límite (25) de sus tarjetas.
+TODAY = date(2027, 1, 10)
 
 
 class FakeUnitOfWork(AbstractUnitOfWork):

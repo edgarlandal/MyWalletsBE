@@ -1,12 +1,12 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fakes import TODAY
 
 from app.core.config import get_settings
 
 API = "/api/v1"
-TODAY = str(date.today())
 CARD = {
     "name": "NU",
     "credit_limit": "50000",
@@ -28,7 +28,7 @@ LOAN = {
     "term_months": 48,
     "payments_made": 12,
     "amortization_method": "fixed_payment",
-    "next_due_date": str(date.today() + timedelta(days=10)),
+    "next_due_date": str(TODAY + timedelta(days=10)),
 }
 
 
@@ -63,7 +63,7 @@ def test_card_lifecycle_with_payment_from_account(
     )
     payment = client.post(
         f"{API}/cards/{card['id']}/payments",
-        json={"amount": "600", "paid_on": TODAY, "source_account_id": account},
+        json={"amount": "600", "paid_on": str(TODAY), "source_account_id": account},
         headers=with_key(auth_headers, "0002"),
     )
     after_payment = client.get(f"{API}/accounts", headers=auth_headers).json()[0]["balance"]
@@ -94,7 +94,7 @@ def test_card_rules_return_domain_errors(client: TestClient, auth_headers: dict[
     )
     future = client.post(
         f"{API}/cards/{card['id']}/payments",
-        json={"amount": "1", "paid_on": str(date.today() + timedelta(days=3))},
+        json={"amount": "1", "paid_on": str(TODAY + timedelta(days=3))},
         headers=with_key(auth_headers, "0011"),
     )
     wrong_scope = client.get(f"{API}/debts/{card['id']}", headers=auth_headers)
@@ -131,7 +131,7 @@ def test_loan_amortization_and_listing(client: TestClient, auth_headers: dict[st
     listed = client.get(f"{API}/debts?kind=auto_loan", headers=auth_headers).json()
     no_calendar = client.post(
         f"{API}/debts/{loan_id}/payments",
-        json={"amount": "5000", "paid_on": TODAY},
+        json={"amount": "5000", "paid_on": str(TODAY)},
         headers=with_key(auth_headers, "0031"),
     )
     archived = client.post(f"{API}/debts/{loan_id}/archive", headers=auth_headers)
@@ -173,7 +173,7 @@ def test_notifications_generate_read_and_snooze(
         read = client.post(f"{API}/notifications/{notification}/read", headers=auth_headers)
         snoozed = client.post(
             f"{API}/notifications/{notification}/snooze",
-            json={"snoozed_until": str(date.today() + timedelta(days=2))},
+            json={"snoozed_until": str(TODAY + timedelta(days=2))},
             headers=auth_headers,
         )
         assert (read.status_code, snoozed.status_code) == (204, 204)

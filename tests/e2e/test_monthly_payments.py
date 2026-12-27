@@ -1,13 +1,12 @@
-from datetime import date
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from tests.fakes import TODAY
 
 from app.modules.monthly_payments.domain.months import add_months, month_start
 
 API = "/api/v1"
 MP = f"{API}/monthly-payments"
-TODAY = date.today()
 NEXT_MONTH = add_months(month_start(TODAY), 1).strftime("%Y-%m")
 CARD = {
     "name": "NU",
