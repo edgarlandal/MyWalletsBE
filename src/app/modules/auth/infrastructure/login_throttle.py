@@ -8,6 +8,7 @@ from app.modules.auth.domain.exceptions import TooManyLoginAttemptsError
 WINDOW_SECONDS = 15 * 60
 MAX_FAILURES_PER_EMAIL = 5
 MAX_FAILURES_PER_CLIENT = 50
+MAX_REGISTRATIONS_PER_CLIENT = 20
 
 
 class InMemoryLoginThrottle:
@@ -20,8 +21,15 @@ class InMemoryLoginThrottle:
     usuarios compartirán la IP del proxy.
     """
 
-    def __init__(self, now: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        now: Callable[[], float] = time.monotonic,
+        max_per_email: int = MAX_FAILURES_PER_EMAIL,
+        max_per_client: int = MAX_FAILURES_PER_CLIENT,
+    ) -> None:
         self._now = now
+        self._max_per_email = max_per_email
+        self._max_per_client = max_per_client
         self._lock = Lock()
         self._attempts: dict[tuple[str, ...], list[float]] = defaultdict(list)
 
@@ -31,8 +39,8 @@ class InMemoryLoginThrottle:
         with self._lock:
             self._drop_expired(now)
             if (
-                len(self._attempts.get((client, email), [])) >= MAX_FAILURES_PER_EMAIL
-                or len(self._attempts.get((client,), [])) >= MAX_FAILURES_PER_CLIENT
+                len(self._attempts.get((client, email), [])) >= self._max_per_email
+                or len(self._attempts.get((client,), [])) >= self._max_per_client
             ):
                 raise TooManyLoginAttemptsError
             self._attempts[client, email].append(now)

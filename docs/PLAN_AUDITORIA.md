@@ -14,7 +14,8 @@ Los números entre paréntesis identifican el hallazgo.
 | 2. Seguridad | `audit-fixes-fase-2` | Terminada |
 | 3. Errores claros | `audit-fixes-fase-3` | Terminada |
 | 4. Rendimiento y limpieza | `audit-fixes-fase-4` | Terminada; falta ver CI en GitHub |
-| 5. Cambios de reglas | `audit-fixes-fase-5` | Terminada y migrada en la base local, pendiente de commit |
+| 5. Cambios de reglas | `audit-fixes-fase-5` | Terminada y migrada en la base local, con commit |
+| 6. Reintentos y registro | `audit-fixes-fase-5` | Terminada, migrada en la base local, pendiente de commit |
 
 Cada rama parte de la anterior, así que deben fusionarse en orden.
 
@@ -98,10 +99,20 @@ En otros equipos o servidores hay que rotar las credenciales aparte: `.env` no s
 2. Definir `INTERNAL_SERVICE_TOKEN`; sin él no se generan recordatorios.
 3. Publicar a la vez el frontend con el campo "Contraseña actual" y sin la opción "Ajuste" en movimientos.
 
+## Fase 6. Reintentos y registro
+
+Pedida por el plan del frontend.
+
+- [x] Aceptar `Idempotency-Key` al crear cuentas, movimientos, ajustes, planes, "me deben" y sus abonos. Reintentar con la misma clave devuelve la primera respuesta; usarla con otros datos responde 409. Es opcional: sin ella, cada solicitud cuenta.
+- [x] Limitar los registros a 20 por IP cada 15 minutos; responde 429.
+
+**Al desplegar:** aplicar la migración `0009_idempotency_keys` antes de que el frontend envíe la clave.
+
 ## Pendientes fuera de las fases
 
-- [ ] Revisar en modo de solo lectura los saldos que pudieron dañarse antes de la fase 1.
+- [x] Revisar en modo de solo lectura los saldos que pudieron dañarse antes de la fase 1. Las cuentas cuadran desde su última conciliación.
+- [ ] Decidir si se corrige la deuda local `4d05f050`: tiene un excedente de 1,574.31 que no aparece como saldo a favor.
 - [ ] Comprobar en el frontend los errores 409, 422 y 429, y el límite de 189 caracteres en la nota.
 - [ ] Quitar la opción MSI (`installment`) del formulario de abonos del frontend: la API ya la rechazaba (409) y ahora responde 422.
-- [ ] Definir `FORWARDED_ALLOW_IPS` al desplegar detrás de un proxy.
+- [ ] Reenviar la IP del cliente desde el frontend (`X-Forwarded-For`) y definir `FORWARDED_ALLOW_IPS`. Hoy el proxy del frontend no la envía, así que todos sus usuarios comparten los límites por IP.
 - [ ] Mover los contadores de login a un almacén compartido si se usan varios procesos.

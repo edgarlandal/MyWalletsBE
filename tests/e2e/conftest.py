@@ -11,7 +11,11 @@ from tests.fakes import TODAY
 
 from app.main import app
 from app.modules.auth.infrastructure.login_throttle import InMemoryLoginThrottle
-from app.modules.auth.presentation.dependencies import get_login_throttle
+from app.modules.auth.presentation.dependencies import (
+    get_login_throttle,
+    get_register_throttle,
+    new_register_throttle,
+)
 from app.modules.liabilities.infrastructure.clock import SystemClock
 from app.modules.monthly_payments.infrastructure.clock import MexicoCityClock
 from app.shared.infrastructure.base_model import Base
@@ -31,9 +35,11 @@ def _client(engine: Engine) -> Iterator[TestClient]:
         with factory() as session:
             yield session
 
-    throttle = InMemoryLoginThrottle()  # contadores nuevos por test
+    # Contadores nuevos por test.
+    throttle, register_throttle = InMemoryLoginThrottle(), new_register_throttle()
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_login_throttle] = lambda: throttle
+    app.dependency_overrides[get_register_throttle] = lambda: register_throttle
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

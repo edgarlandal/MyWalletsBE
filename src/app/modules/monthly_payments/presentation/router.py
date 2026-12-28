@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, Response, status
 
+from app.core.idempotency import IdempotencyDep
 from app.modules.auth.public_api import CurrentUserDep
 from app.modules.monthly_payments.application.dtos import (
     DeferralPlanInput,
@@ -47,17 +48,22 @@ PAYMENT_NOTE = (
 
 @router.post("/plans/manual", status_code=status.HTTP_201_CREATED)
 def create_manual_plan(
-    body: ManualPlanCreateRequest, user: CurrentUserDep, use_case: CreateManualDep
+    body: ManualPlanCreateRequest,
+    user: CurrentUserDep,
+    use_case: CreateManualDep,
+    idempotency: IdempotencyDep,
 ) -> PlanResponse:
     rows = tuple((row.month, row.amount) for row in body.installments)
-    return PlanResponse.model_validate(
-        use_case.execute(ManualPlanInput(user.id, body.debt_id, body.description, rows))
-    )
+    data = ManualPlanInput(user.id, body.debt_id, body.description, rows)
+    return idempotency.once(user.id, body, PlanResponse, lambda: use_case.execute(data))
 
 
 @router.post("/plans/purchase", status_code=status.HTTP_201_CREATED)
 def create_purchase_plan(
-    body: PurchasePlanCreateRequest, user: CurrentUserDep, use_case: CreatePurchaseDep
+    body: PurchasePlanCreateRequest,
+    user: CurrentUserDep,
+    use_case: CreatePurchaseDep,
+    idempotency: IdempotencyDep,
 ) -> PlanResponse:
     data = PurchasePlanInput(
         user_id=user.id,
@@ -70,12 +76,15 @@ def create_purchase_plan(
         method=body.method,
         first_month=body.first_month,
     )
-    return PlanResponse.model_validate(use_case.execute(data))
+    return idempotency.once(user.id, body, PlanResponse, lambda: use_case.execute(data))
 
 
 @router.post("/plans/deferral", status_code=status.HTTP_201_CREATED)
 def create_deferral_plan(
-    body: DeferralPlanCreateRequest, user: CurrentUserDep, use_case: CreateDeferralDep
+    body: DeferralPlanCreateRequest,
+    user: CurrentUserDep,
+    use_case: CreateDeferralDep,
+    idempotency: IdempotencyDep,
 ) -> PlanResponse:
     data = DeferralPlanInput(
         user_id=user.id,
@@ -87,7 +96,7 @@ def create_deferral_plan(
         charge_value=body.charge_value,
         first_month=body.first_month,
     )
-    return PlanResponse.model_validate(use_case.execute(data))
+    return idempotency.once(user.id, body, PlanResponse, lambda: use_case.execute(data))
 
 
 @router.get("/plans", status_code=status.HTTP_200_OK)

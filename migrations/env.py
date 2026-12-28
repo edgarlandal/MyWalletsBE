@@ -17,6 +17,7 @@ from app.modules.monthly_payments.infrastructure import (  # noqa: F401
 from app.modules.receivables.infrastructure import (  # noqa: F401
     models as receivables_models,
 )
+from app.shared.infrastructure import idempotency  # noqa: F401
 from app.shared.infrastructure.base_model import Base
 
 config = context.config

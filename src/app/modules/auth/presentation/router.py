@@ -25,8 +25,11 @@ def client_host(request: Request) -> str:
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, use_case: RegisterUserDep) -> UserResponse:
-    user = use_case.execute(CredentialsInput(str(payload.email), payload.password))
+def register(
+    payload: RegisterRequest, request: Request, use_case: RegisterUserDep
+) -> UserResponse:
+    credentials = CredentialsInput(str(payload.email), payload.password)
+    user = use_case.execute(credentials, client_host(request))
     return UserResponse.model_validate(user)
 
 

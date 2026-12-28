@@ -1,5 +1,5 @@
 from app.modules.auth.application.dtos import CredentialsInput, UserOutput
-from app.modules.auth.application.ports import PasswordHasher
+from app.modules.auth.application.ports import LoginThrottle, PasswordHasher
 from app.modules.auth.domain.entities import User, normalize_email
 from app.modules.auth.domain.exceptions import EmailAlreadyRegisteredError
 from app.modules.auth.domain.repositories import UserRepository
@@ -10,14 +10,21 @@ class RegisterUserUseCase:
     """Crea una cuenta de usuario con correo único y contraseña hasheada."""
 
     def __init__(
-        self, repository: UserRepository, uow: AbstractUnitOfWork, hasher: PasswordHasher
+        self,
+        repository: UserRepository,
+        uow: AbstractUnitOfWork,
+        hasher: PasswordHasher,
+        throttle: LoginThrottle,
     ) -> None:
         self._repository = repository
         self._uow = uow
         self._hasher = hasher
+        self._throttle = throttle
 
-    def execute(self, data: CredentialsInput) -> UserOutput:
+    def execute(self, data: CredentialsInput, client: str) -> UserOutput:
         email = normalize_email(data.email)
+        # Cuenta también las altas correctas: el límite frena la creación masiva de cuentas.
+        self._throttle.start(email, client)
         with self._uow:
             if self._repository.get_by_email(email):
                 raise EmailAlreadyRegisteredError

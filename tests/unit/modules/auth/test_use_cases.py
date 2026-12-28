@@ -105,8 +105,8 @@ def seeded(is_active: bool = True) -> tuple[InMemoryUserRepository, User]:
 def test_register_user_new_email_normalizes_and_commits() -> None:
     repo, uow = InMemoryUserRepository(), FakeUnitOfWork()
 
-    result = RegisterUserUseCase(repo, uow, FakeHasher()).execute(
-        CredentialsInput(" Ana@Example.COM ", "secret-password")
+    result = RegisterUserUseCase(repo, uow, FakeHasher(), FakeThrottle()).execute(
+        CredentialsInput(" Ana@Example.COM ", "secret-password"), "1.1.1.1"
     )
 
     assert result.email == "ana@example.com"
@@ -119,8 +119,8 @@ def test_register_user_duplicate_email_raises_conflict() -> None:
     uow = FakeUnitOfWork()
 
     with pytest.raises(EmailAlreadyRegisteredError):
-        RegisterUserUseCase(repo, uow, FakeHasher()).execute(
-            CredentialsInput("ANA@example.com", "other-password")
+        RegisterUserUseCase(repo, uow, FakeHasher(), FakeThrottle()).execute(
+            CredentialsInput("ANA@example.com", "other-password"), "1.1.1.1"
         )
     assert uow.commits == 0
     assert uow.rollbacks == 1

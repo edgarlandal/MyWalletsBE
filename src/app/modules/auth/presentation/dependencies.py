@@ -11,7 +11,10 @@ from app.modules.auth.application.use_cases.change_password import ChangePasswor
 from app.modules.auth.application.use_cases.get_current_user import GetCurrentUserUseCase
 from app.modules.auth.application.use_cases.logout_user import LogoutUserUseCase
 from app.modules.auth.application.use_cases.register_user import RegisterUserUseCase
-from app.modules.auth.infrastructure.login_throttle import InMemoryLoginThrottle
+from app.modules.auth.infrastructure.login_throttle import (
+    MAX_REGISTRATIONS_PER_CLIENT,
+    InMemoryLoginThrottle,
+)
 from app.modules.auth.infrastructure.repositories import (
     SqlAlchemyRevokedTokenRepository,
     SqlAlchemyUserRepository,
@@ -25,16 +28,35 @@ TokenDep = Annotated[str, Depends(oauth2_scheme)]
 _login_throttle = InMemoryLoginThrottle()
 
 
+def new_register_throttle() -> InMemoryLoginThrottle:
+    return InMemoryLoginThrottle(
+        max_per_email=MAX_REGISTRATIONS_PER_CLIENT, max_per_client=MAX_REGISTRATIONS_PER_CLIENT
+    )
+
+
+_register_throttle = new_register_throttle()
+
+
 def get_login_throttle() -> InMemoryLoginThrottle:
     return _login_throttle
 
 
+def get_register_throttle() -> InMemoryLoginThrottle:
+    return _register_throttle
+
+
 LoginThrottleDep = Annotated[InMemoryLoginThrottle, Depends(get_login_throttle)]
+RegisterThrottleDep = Annotated[InMemoryLoginThrottle, Depends(get_register_throttle)]
 
 
-def get_register_user_use_case(session: SessionDep) -> RegisterUserUseCase:
+def get_register_user_use_case(
+    session: SessionDep, throttle: RegisterThrottleDep
+) -> RegisterUserUseCase:
     return RegisterUserUseCase(
-        SqlAlchemyUserRepository(session), SqlAlchemyUnitOfWork(session), Argon2PasswordHasher()
+        SqlAlchemyUserRepository(session),
+        SqlAlchemyUnitOfWork(session),
+        Argon2PasswordHasher(),
+        throttle,
     )
 
 

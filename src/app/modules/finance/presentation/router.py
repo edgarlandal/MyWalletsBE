@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
+from app.core.idempotency import IdempotencyDep
 from app.modules.auth.public_api import CurrentUserDep
 from app.modules.finance.application.dtos import (
     CreateAccountInput,
@@ -43,10 +44,15 @@ def list_accounts(user: CurrentUserDep, use_case: ListAccountsDep) -> list[Accou
 
 @router.post("/accounts", status_code=status.HTTP_201_CREATED)
 def create_account(
-    payload: AccountCreateRequest, user: CurrentUserDep, use_case: CreateAccountDep
+    payload: AccountCreateRequest,
+    user: CurrentUserDep,
+    use_case: CreateAccountDep,
+    idempotency: IdempotencyDep,
 ) -> AccountResponse:
-    result = use_case.execute(user.id, CreateAccountInput(**payload.model_dump()))
-    return AccountResponse.model_validate(result)
+    data = CreateAccountInput(**payload.model_dump())
+    return idempotency.once(
+        user.id, payload, AccountResponse, lambda: use_case.execute(user.id, data)
+    )
 
 
 @router.patch("/accounts/{account_id}", status_code=status.HTTP_200_OK)
@@ -76,9 +82,14 @@ def balance_adjustment(
     payload: BalanceAdjustmentRequest,
     user: CurrentUserDep,
     use_case: AdjustBalanceDep,
+    idempotency: IdempotencyDep,
 ) -> AccountResponse:
-    result = use_case.execute(user.id, account_id, payload.balance, payload.note)
-    return AccountResponse.model_validate(result)
+    return idempotency.once(
+        user.id,
+        payload,
+        AccountResponse,
+        lambda: use_case.execute(user.id, account_id, payload.balance, payload.note),
+    )
 
 
 @router.get("/transactions", status_code=status.HTTP_200_OK)
@@ -97,10 +108,15 @@ def list_transactions(
 
 @router.post("/transactions", status_code=status.HTTP_201_CREATED)
 def create_transaction(
-    payload: TransactionCreateRequest, user: CurrentUserDep, use_case: CreateTransactionDep
+    payload: TransactionCreateRequest,
+    user: CurrentUserDep,
+    use_case: CreateTransactionDep,
+    idempotency: IdempotencyDep,
 ) -> TransactionResponse:
-    result = use_case.execute(user.id, CreateTransactionInput(**payload.model_dump()))
-    return TransactionResponse.model_validate(result)
+    data = CreateTransactionInput(**payload.model_dump())
+    return idempotency.once(
+        user.id, payload, TransactionResponse, lambda: use_case.execute(user.id, data)
+    )
 
 
 @router.get("/dashboard/summary", status_code=status.HTTP_200_OK)

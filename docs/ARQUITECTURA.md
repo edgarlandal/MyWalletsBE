@@ -61,7 +61,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 
 1. La mutación de cuenta y alta del movimiento usan una sesión transaccional SQLAlchemy, pero requieren ampliar validaciones y auditoría para editar/anular movimientos y recalcular balances.
 2. Ajuste manual está representado como tipo de movimiento; un modelo dedicado de conciliación evitaría confundir saldo absoluto con delta.
-3. Altas de deudas y abonos son idempotentes (`Idempotency-Key`); los movimientos de cuentas no. No hay doble asiento ni transferencias entre cuentas.
+3. Las altas aceptan `Idempotency-Key`: obligatoria en deudas y sus abonos, opcional en el resto (`core/idempotency.py`, que guarda la respuesta en la misma transacción). No hay doble asiento ni transferencias entre cuentas.
 4. El esquema solo cambia vía Alembic (`migrations/`); no se usa `create_all` fuera de tests.
 5. La API no arranca con el secreto JWT de ejemplo o uno corto; desplegar requiere además HTTPS y gestión externa de secretos.
 6. Los recordatorios dependen del servicio `reminders` y de `INTERNAL_SERVICE_TOKEN`; sin ellos no se generan.
@@ -72,7 +72,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 
 - Refresh token opaco rotatorio persistido como hash, verificación y recuperación de correo.
 - Auditoría append-only y modelo independiente para balance reportado/calculado/conciliado.
-- Libro de doble entrada e idempotencia en movimientos antes de ofrecer transferencias.
+- Libro de doble entrada antes de ofrecer transferencias.
 
 ### Funciones de negocio por etapas
 

@@ -178,3 +178,15 @@ def test_change_password_wrong_current_password_is_rejected_and_limited(
     assert [r.status_code for r in responses] == [422] * 5 + [429]
     assert responses[0].json()["message"] == "La contraseña actual no es correcta"
     assert me_status(client, headers) == 200
+
+
+def test_register_is_rate_limited_without_blocking_login(client: TestClient) -> None:
+    client.post("/api/v1/auth/register", json=CREDENTIALS)
+
+    codes = [
+        client.post("/api/v1/auth/register", json=CREDENTIALS).status_code for _ in range(20)
+    ]
+    login = client.post("/api/v1/auth/login", json=CREDENTIALS)
+
+    assert codes == [409] * 19 + [429]
+    assert login.status_code == 200

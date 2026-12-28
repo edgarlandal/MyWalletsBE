@@ -18,7 +18,7 @@ class InvalidCredentialsError(UnauthenticatedError):
 
 class TooManyLoginAttemptsError(RateLimitedError):
     def __init__(self) -> None:
-        super().__init__("Demasiados intentos fallidos; espera 15 minutos")
+        super().__init__("Demasiados intentos; espera 15 minutos")
 
 
 class InvalidTokenError(UnauthenticatedError):

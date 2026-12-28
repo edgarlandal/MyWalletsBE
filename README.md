@@ -36,6 +36,8 @@ Todas bajo `/api/v1`; el detalle de cada una está en `/docs`.
 - **Pagos mensuales** (`/monthly-payments`): `POST /plans/manual`, `/plans/purchase` y `/plans/deferral`, `GET /plans`, `GET|DELETE /plans/{id}`, `PATCH /installments/{id}`, `POST|DELETE /installments/{id}/payment`, `POST /debts/{id}/months/{month}/payment`, `GET /calendar`
 - **Me deben:** `GET|POST /receivables`, `POST /receivables/{id}/payments`, `DELETE /receivables/{id}`
 
+Las altas aceptan el encabezado `Idempotency-Key` (8 a 128 caracteres) para reintentar sin duplicar; en deudas y sus abonos es obligatorio.
+
 Fuera de `/api/v1`: `GET /health/live` y `GET /health/ready`.
 
 ## Decisiones financieras
