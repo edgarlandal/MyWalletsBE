@@ -23,7 +23,7 @@ class Argon2PasswordHasher:
 
 
 class JwtTokenService:
-    def issue(self, user_id: UUID) -> str:
+    def issue(self, user_id: UUID, session_version: int) -> str:
         settings = get_settings()
         now = datetime.now(UTC)
         payload = {
@@ -32,6 +32,7 @@ class JwtTokenService:
             "exp": now + timedelta(minutes=settings.jwt_access_token_expire_minutes),
             "type": ACCESS_TOKEN_TYPE,
             "jti": str(uuid4()),
+            "ver": session_version,
         }
         return jwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm=ALGORITHM)
 
@@ -46,6 +47,7 @@ class JwtTokenService:
                 user_id=UUID(payload["sub"]),
                 jti=UUID(payload["jti"]),
                 expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+                session_version=int(payload.get("ver", 0)),
             )
         except (jwt.InvalidTokenError, ValueError, KeyError, TypeError):
             return None

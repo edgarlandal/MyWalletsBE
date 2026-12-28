@@ -21,4 +21,6 @@ class GetCurrentUserUseCase:
         user = self._repository.get_by_id(claims.user_id)
         if not user or not user.is_active:
             raise UserUnavailableError
+        if not user.accepts_session(claims.session_version, claims.jti):
+            raise InvalidTokenError
         return UserOutput(id=user.id, email=user.email)

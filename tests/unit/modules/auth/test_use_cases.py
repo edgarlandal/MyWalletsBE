@@ -14,6 +14,7 @@ from app.modules.auth.application.use_cases.register_user import RegisterUserUse
 from app.modules.auth.domain.entities import User
 from app.modules.auth.domain.exceptions import (
     EmailAlreadyRegisteredError,
+    IncorrectCurrentPasswordError,
     InvalidCredentialsError,
     InvalidTokenError,
     PasswordUnchangedError,
@@ -81,7 +82,7 @@ EXPIRES_AT = datetime(2030, 1, 1, tzinfo=UTC)
 class FakeTokens:
     """El token es el id del usuario; su jti es el mismo id."""
 
-    def issue(self, user_id: UUID) -> str:
+    def issue(self, user_id: UUID, session_version: int) -> str:
         return str(user_id)
 
     def decode(self, token: str) -> TokenClaims | None:
@@ -220,15 +221,20 @@ def test_logout_user_invalid_or_revoked_token_raises(already_revoked: bool) -> N
     assert (uow.commits, uow.rollbacks) == (0, 1)
 
 
-def change(user: User, new: str) -> ChangePasswordInput:
-    return ChangePasswordInput(user.id, new)
+def change(
+    repo: InMemoryUserRepository, uow: FakeUnitOfWork, user: User, new: str, current: str
+) -> None:
+    data = ChangePasswordInput(str(user.id), current, new)
+    ChangePasswordUseCase(repo, uow, FakeHasher(), FakeTokens(), FakeThrottle()).execute(
+        data, "1.1.1.1"
+    )
 
 
 def test_change_password_new_value_rehashes_and_commits() -> None:
     repo, user = seeded()
     uow = FakeUnitOfWork()
 
-    ChangePasswordUseCase(repo, uow, FakeHasher()).execute(change(user, "nueva-clave-segura"))
+    change(repo, uow, user, "nueva-clave-segura", "secret-password")
 
     assert repo.users[user.id].password_hash == "hashed:nueva-clave-segura"
     assert uow.commits == 1
@@ -239,7 +245,7 @@ def test_change_password_same_as_current_raises_and_keeps_hash() -> None:
     uow = FakeUnitOfWork()
 
     with pytest.raises(PasswordUnchangedError):
-        ChangePasswordUseCase(repo, uow, FakeHasher()).execute(change(user, "secret-password"))
+        change(repo, uow, user, "secret-password", "secret-password")
 
     assert repo.users[user.id].password_hash == "hashed:secret-password"
     assert (uow.commits, uow.rollbacks) == (0, 1)
@@ -251,6 +257,15 @@ def test_change_password_missing_or_inactive_user_raises(is_active: bool) -> Non
     target = user if not is_active else User(email="x@example.com", password_hash="h")
 
     with pytest.raises(UserUnavailableError):
-        ChangePasswordUseCase(repo, FakeUnitOfWork(), FakeHasher()).execute(
-            change(target, "nueva-clave-segura")
-        )
+        change(repo, FakeUnitOfWork(), target, "nueva-clave-segura", "secret-password")
+
+
+def test_change_password_wrong_current_raises_and_keeps_hash() -> None:
+    repo, user = seeded()
+    uow = FakeUnitOfWork()
+
+    with pytest.raises(IncorrectCurrentPasswordError):
+        change(repo, uow, user, "nueva-clave-segura", "otra")
+
+    assert repo.users[user.id].password_hash == "hashed:secret-password"
+    assert uow.commits == 0

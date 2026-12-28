@@ -23,6 +23,34 @@ services:
       timeout: 5s
       retries: 10
 
+  # Genera los recordatorios; cada hora por si el equipo estuvo apagado (no se duplican).
+  reminders:
+    build: .
+    env_file: .env
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      disable: true  # la imagen revisa el puerto de la API, que aquí no existe
+    command:
+      - python
+      - -uc
+      - |
+        import os, time, urllib.request
+        while True:
+            request = urllib.request.Request(
+                "http://api:8000/api/v1/internal/notifications/generate",
+                method="POST",
+                headers={"X-Service-Token": os.environ.get("INTERNAL_SERVICE_TOKEN", "")},
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    print(response.read().decode())
+            except OSError as error:
+                print("No se generaron los recordatorios:", error)
+            time.sleep(3600)
+
   # Solo para tests (perfil "test"): datos en memoria, separada de la base de desarrollo.
   test-db:
     image: postgres:16-alpine

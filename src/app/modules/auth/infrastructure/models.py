@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, String, Uuid
+from sqlalchemy import Boolean, DateTime, Integer, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.infrastructure.base_model import Base
@@ -34,6 +34,17 @@ class UserModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
+    )
+
+    # Sube al cambiar la contraseña; los tokens con otra versión dejan de valer.
+    session_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+    )
+
+    kept_session_jti: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        nullable=True,
     )
 
 

@@ -1,9 +1,10 @@
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from app.modules.liabilities.domain.cycles import CycleStatus
 from app.modules.liabilities.domain.entities import CycleData, DebtData
 from app.shared.domain.amortization import Installment
 
@@ -32,6 +33,21 @@ class DebtDetailOutput:
     today: date
     next_statement_date: date | None
     next_due_date: date | None
+    # Ciclos anteriores al vigente con el mínimo sin cubrir.
+    overdue_cycles: list[CycleData] = field(default_factory=list)
+
+    @property
+    def overdue(self) -> bool:
+        if self.overdue_cycles:
+            return True
+        if self.cycle:
+            return self.cycle.status == CycleStatus.OVERDUE.value
+        return (
+            self.debt.status == "active"
+            and self.debt.current_balance > 0
+            and self.next_due_date is not None
+            and self.next_due_date < self.today
+        )
 
     @property
     def days_until_statement(self) -> int | None:

@@ -20,7 +20,7 @@ Backend inicial para finanzas personales, basado en los requerimientos del archi
 2. Ejecuta `docker compose up --build -d`.
 3. La API queda en `http://localhost:8000`; OpenAPI en `/docs`.
 
-El contenedor `api` aplica `alembic upgrade head` al arrancar (`make migrate` para re-aplicar). Para desarrollo sin Docker: `uv sync`, copia `.env.example` a `.env` con `DATABASE_URL` apuntando a `localhost`, `uv run alembic upgrade head` y `uv run uvicorn app.main:app --reload --app-dir src`.
+El contenedor `api` aplica `alembic upgrade head` al arrancar (`make migrate` para re-aplicar). El servicio `reminders` genera los recordatorios cada hora y necesita `INTERNAL_SERVICE_TOKEN` en `.env`. Para desarrollo sin Docker: `uv sync`, copia `.env.example` a `.env` con `DATABASE_URL` apuntando a `localhost`, `uv run alembic upgrade head` y `uv run uvicorn app.main:app --reload --app-dir src`.
 
 ## Rutas disponibles
 
@@ -44,7 +44,7 @@ Las tasas se expresan como fracción decimal (por ejemplo `0.10` equivale a 10% 
 
 ## Seguridad y límites actuales
 
-El MVP usa JWT bearer y Argon2id. Para despliegue público hace falta resolver los pendientes de `docs/PLAN_AUDITORIA.md`, además de verificación de correo, refresh rotatorio y revocable, recuperación de contraseña, TLS, gestión externa de secretos, auditoría completa y política de exportación/eliminación. El login permite 5 fallos por correo e IP (50 por IP) cada 15 minutos; los contadores viven en cada proceso, y tras un proxy hay que definir `FORWARDED_ALLOW_IPS`. No se guardan credenciales bancarias ni números completos de tarjetas.
+El MVP usa JWT bearer y Argon2id. Para despliegue público hace falta resolver los pendientes de `docs/PLAN_AUDITORIA.md`, además de verificación de correo, refresh rotatorio y revocable, recuperación de contraseña, TLS, gestión externa de secretos, auditoría completa y política de exportación/eliminación. El login y el cambio de contraseña permiten 5 fallos por correo e IP (50 por IP) cada 15 minutos; los contadores viven en cada proceso, y tras un proxy hay que definir `FORWARDED_ALLOW_IPS`. No se guardan credenciales bancarias ni números completos de tarjetas.
 
 ## Calidad
 

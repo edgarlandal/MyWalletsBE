@@ -38,9 +38,15 @@ def get_register_user_use_case(session: SessionDep) -> RegisterUserUseCase:
     )
 
 
-def get_change_password_use_case(session: SessionDep) -> ChangePasswordUseCase:
+def get_change_password_use_case(
+    session: SessionDep, throttle: LoginThrottleDep
+) -> ChangePasswordUseCase:
     return ChangePasswordUseCase(
-        SqlAlchemyUserRepository(session), SqlAlchemyUnitOfWork(session), Argon2PasswordHasher()
+        SqlAlchemyUserRepository(session),
+        SqlAlchemyUnitOfWork(session),
+        Argon2PasswordHasher(),
+        JwtTokenService(),
+        throttle,
     )
 
 

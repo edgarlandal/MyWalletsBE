@@ -97,8 +97,10 @@ def test_summarize_only_loans_utilization_is_none_and_window_filters() -> None:
     result = summarize([detail(loan()), detail(loan(due_in=45)), detail(loan(due_in=-2))], TODAY)
 
     assert result.cards.utilization is None
-    assert result.this_period.loan_payments_total == Decimal("2100")
-    assert [item.days_until_due for item in result.upcoming] == [10]
+    assert result.counts.overdue == 1
+    # El vencido sigue contando hasta que se paga; el que vence en 45 días aún no entra.
+    assert result.this_period.loan_payments_total == Decimal("4200")
+    assert [item.days_until_due for item in result.upcoming] == [-2, 10]
     assert result.upcoming[0].minimum_remaining is None
 
 
@@ -113,6 +115,9 @@ class PagedRepository:
 
     def get_current_cycle(self, user_id, debt, today):
         return None
+
+    def list_overdue_cycles(self, user_id, today_by_debt):
+        return []
 
 
 def test_get_debts_summary_reads_every_page_of_active_debts_and_commits() -> None:

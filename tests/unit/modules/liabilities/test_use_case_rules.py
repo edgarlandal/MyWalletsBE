@@ -112,7 +112,7 @@ class StubRepository(FakeRepository):
     def apply_credit_balance(self, user_id, debt_id, cycle_id, amount, key, today):
         return self._hit("apply_credit_balance", cycle_data())
 
-    def list_notifications(self, user_id):
+    def list_notifications(self, user_id, today):
         return []
 
     def mark_notification_read(self, user_id, notification_id):
@@ -373,7 +373,7 @@ def test_generate_notifications_counts_unique_debts_once() -> None:
 def test_notifications_read_and_snooze() -> None:
     repo, clock, uow = deps()
 
-    assert ListNotificationsUseCase(repo).execute(USER_ID) == []
+    assert ListNotificationsUseCase(repo, clock).execute(USER_ID) == []
     MarkNotificationReadUseCase(repo, uow).execute(USER_ID, uuid4())
     SnoozeNotificationUseCase(repo, clock, uow).execute(USER_ID, uuid4(), TODAY + timedelta(1))
 

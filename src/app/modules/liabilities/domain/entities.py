@@ -85,6 +85,7 @@ class PaymentData:
     overpayment_amount: Decimal
     note: str | None
     created_at: datetime
+    void_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

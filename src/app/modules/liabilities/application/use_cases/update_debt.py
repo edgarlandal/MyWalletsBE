@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from decimal import Decimal
 from uuid import UUID
 
 from app.modules.liabilities.application.dtos import DebtDetailOutput
@@ -12,6 +13,7 @@ from app.modules.liabilities.application.services import (
 from app.modules.liabilities.domain.exceptions import (
     LiabilityConflictError,
     LiabilityNotFoundError,
+    LiabilityValidationError,
 )
 from app.modules.liabilities.domain.repositories import LiabilityRepository
 from app.shared.application.unit_of_work import AbstractUnitOfWork
@@ -39,6 +41,14 @@ class UpdateDebtUseCase:
                 )
             if values:
                 merged = {**asdict(debt), **values}
+                if values.keys() & {"status", "current_balance"}:
+                    owes = Decimal(str(merged["current_balance"])) > 0
+                    if owes and values.get("status") == "settled":
+                        raise LiabilityValidationError(
+                            "Solo se puede liquidar una deuda con saldo 0"
+                        )
+                    if owes and merged["status"] == "settled":
+                        values["status"] = "active"
                 validate_debt_values(merged)
                 # Solo al tocar saldo o pago mensual: los abonos pueden dejar la deuda
                 # por debajo del pago mensual y eso no debe bloquear otras ediciones.

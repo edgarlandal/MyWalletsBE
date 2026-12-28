@@ -13,7 +13,7 @@ from app.modules.liabilities.application.dtos import (
     SummaryCounts,
 )
 from app.modules.liabilities.application.ports import Clock
-from app.modules.liabilities.application.services import DEFAULT_TIMEZONE, build_detail
+from app.modules.liabilities.application.services import DEFAULT_TIMEZONE, build_details
 from app.modules.liabilities.domain.cycles import CycleStatus
 from app.modules.liabilities.domain.debt import DebtKind
 from app.modules.liabilities.domain.entities import DebtData
@@ -40,11 +40,10 @@ class GetDebtsSummaryUseCase:
     def execute(self, user_id: UUID) -> DebtsSummaryOutput:
         as_of = self._clock.today(DEFAULT_TIMEZONE)
         with self._uow:
-            # build_detail crea el ciclo vigente si falta, por eso hay commit.
-            details = [
-                build_detail(self._repository, self._clock, user_id, debt)
-                for debt in self._active_debts(user_id)
-            ]
+            # build_details crea el ciclo vigente si falta, por eso hay commit.
+            details = build_details(
+                self._repository, self._clock, user_id, self._active_debts(user_id)
+            )
             self._uow.commit()
         return summarize(details, as_of)
 
@@ -90,9 +89,15 @@ def summarize(details: list[DebtDetailOutput], as_of: date) -> DebtsSummaryOutpu
 
 
 def due_item(detail: DebtDetailOutput, as_of: date) -> DueItemOutput:
-    """Proyecta una deuda con fecha de pago; en tarjetas usa el ciclo vigente."""
+    """Proyecta una deuda con fecha de pago; con atrasos, la fecha es la del más antiguo."""
     debt, cycle = detail.debt, detail.cycle
     due_date = detail.next_due_date or as_of
+    if detail.overdue_cycles:
+        oldest = detail.overdue_cycles[0]
+        due_date = oldest.due_date
+        # El estado de cuenta nuevo ya incluye lo atrasado: sumar ambos lo contaría dos veces.
+        if cycle is None or cycle.minimum_payment is None:
+            cycle = oldest
     is_card = debt.kind == DebtKind.CREDIT_CARD.value
     minimum = None
     if is_card and cycle and cycle.minimum_payment is not None:
@@ -110,9 +115,13 @@ def due_item(detail: DebtDetailOutput, as_of: date) -> DueItemOutput:
         no_interest_remaining=no_interest,
         monthly_payment=monthly,
         amount_due=(card_due if is_card else monthly) or ZERO,
-        cycle_status=cycle.status if cycle else None,
+        cycle_status=(
+            CycleStatus.OVERDUE.value
+            if detail.overdue_cycles
+            else cycle.status if cycle else None
+        ),
         is_card=is_card,
-        overdue=bool(cycle and cycle.status == CycleStatus.OVERDUE.value),
+        overdue=detail.overdue,
     )
 
 

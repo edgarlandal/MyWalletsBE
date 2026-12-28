@@ -57,4 +57,5 @@ def payment_to_data(record: DebtPaymentRecord) -> PaymentData:
         overpayment_amount=record.overpayment_amount,
         note=record.note,
         created_at=record.created_at,
+        void_reason=record.void_reason,
     )

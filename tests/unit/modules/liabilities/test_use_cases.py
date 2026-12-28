@@ -88,6 +88,9 @@ class FakeRepository:
     def get_debt(self, user_id, debt_id, lock=False):
         return self.debt if (user_id, debt_id) == (USER_ID, DEBT_ID) else None
 
+    def list_overdue_cycles(self, user_id, today_by_debt):
+        return []
+
     def list_cycles(self, user_id, debt_id, today):
         return [cycle_data()]
 

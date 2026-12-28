@@ -11,6 +11,8 @@ class UserMapper:
             password_hash=model.password_hash,
             is_active=model.is_active,
             created_at=model.created_at,
+            session_version=model.session_version,
+            kept_session_jti=model.kept_session_jti,
         )
 
     @staticmethod
@@ -21,4 +23,6 @@ class UserMapper:
             password_hash=entity.password_hash,
             is_active=entity.is_active,
             created_at=entity.created_at,
+            session_version=entity.session_version,
+            kept_session_jti=entity.kept_session_jti,
         )

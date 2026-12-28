@@ -31,6 +31,13 @@ class UserUnavailableError(UnauthenticatedError):
         super().__init__("Usuario no disponible")
 
 
+class IncorrectCurrentPasswordError(ValidationError):
+    """422 y no 401: el token es válido y el frontend cierra la sesión al recibir 401."""
+
+    def __init__(self) -> None:
+        super().__init__("La contraseña actual no es correcta")
+
+
 class PasswordUnchangedError(ValidationError):
     def __init__(self) -> None:
         super().__init__("La nueva contraseña debe ser distinta de la actual")

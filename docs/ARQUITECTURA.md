@@ -20,7 +20,7 @@ Cada caso de uso recibe por constructor sus repositorios y puertos, definidos co
 
 ## Límites de módulos
 
-- **Auth:** usuario, registro, autenticación, límite de intentos de login y tokens revocados.
+- **Auth:** usuario, registro, autenticación, límite de intentos de login y tokens revocados. Cambiar la contraseña sube `session_version`, que invalida los demás tokens.
 - **Finance:** cuentas, movimientos, conciliación manual y proyección de rendimiento.
 - **Liabilities (Deudas):** tarjetas y préstamos, ciclos de corte y pago, abonos sueltos y recordatorios. Su repositorio se reparte en `cycle_repository.py`, `notification_repository.py`, `payment_repository.py` y `repositories.py` (deudas), que hereda de los anteriores.
 - **Monthly payments (Pagos mensuales):** planes mes a mes por deuda (manual, compra a meses, diferido), vista por meses y pago de mensualidades. Ajusta la deuda total vía `liabilities/public_api.py` y descuenta de cuentas vía `finance/public_api.py` en la misma transacción. Las mensualidades se marcan solo aquí; el pago de ciclo de Deudas es para abonos sueltos (usar ambos descuenta dos veces). Reemplaza el antiguo `/cards/{id}/installment-plans`; la tabla `installment_plans` ya no se usa y se conserva solo porque `debt_payments.installment_plan_id` la referencia; la API devuelve ese campo sin aceptarlo.
@@ -64,7 +64,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 3. Altas de deudas y abonos son idempotentes (`Idempotency-Key`); los movimientos de cuentas no. No hay doble asiento ni transferencias entre cuentas.
 4. El esquema solo cambia vía Alembic (`migrations/`); no se usa `create_all` fuera de tests.
 5. La API no arranca con el secreto JWT de ejemplo o uno corto; desplegar requiere además HTTPS y gestión externa de secretos.
-6. Quedan reglas de negocio por decidir en `PLAN_AUDITORIA.md` (fase 5); 3, 4 y 5 bloquean la publicación.
+6. Los recordatorios dependen del servicio `reminders` y de `INTERNAL_SERVICE_TOKEN`; sin ellos no se generan.
 
 ## Evolución recomendada
 

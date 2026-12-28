@@ -2,7 +2,8 @@
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -158,17 +159,38 @@ def current_cycle(
 def build_detail(
     repository: LiabilityRepository, clock: Clock, user_id: UUID, debt: DebtData
 ) -> DebtDetailOutput:
-    cycle = current_cycle(repository, clock, user_id, debt)
-    today = clock.today(debt.timezone)
-    return DebtDetailOutput(
-        debt=debt,
-        cycle=cycle,
-        today=today,
-        next_statement_date=(
-            next_statement_date(today, debt.statement_day) if debt.statement_day else None
-        ),
-        next_due_date=cycle.due_date if cycle else debt.next_due_date,
-    )
+    return build_details(repository, clock, user_id, [debt])[0]
+
+
+def build_details(
+    repository: LiabilityRepository, clock: Clock, user_id: UUID, debts: Sequence[DebtData]
+) -> list[DebtDetailOutput]:
+    """Detalle de varias deudas; los atrasos se leen en una sola consulta."""
+    owed = {
+        debt.id: clock.today(debt.timezone)
+        for debt in debts
+        if debt.status == "active" and debt.current_balance > 0
+    }
+    overdue: defaultdict[UUID, list[CycleData]] = defaultdict(list)
+    for item in repository.list_overdue_cycles(user_id, owed):
+        overdue[item.debt_id].append(item)
+    details = []
+    for debt in debts:
+        cycle = current_cycle(repository, clock, user_id, debt)
+        today = clock.today(debt.timezone)
+        details.append(
+            DebtDetailOutput(
+                debt=debt,
+                cycle=cycle,
+                today=today,
+                next_statement_date=(
+                    next_statement_date(today, debt.statement_day) if debt.statement_day else None
+                ),
+                next_due_date=cycle.due_date if cycle else debt.next_due_date,
+                overdue_cycles=[c for c in overdue[debt.id] if cycle and c.id != cycle.id],
+            )
+        )
+    return details
 
 
 CARD_KINDS = frozenset({DebtKind.CREDIT_CARD.value})

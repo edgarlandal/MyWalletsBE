@@ -54,6 +54,7 @@ class SqlAlchemyPaymentRepository(SqlAlchemyNotificationRepository):
         )
         if debt_record is None:
             raise LiabilityNotFoundError
+        self._ensure_not_archived(debt_record)
         amount = Decimal(str(values["amount"]))
         overpayment = max(Decimal("0"), amount - debt_record.current_balance)
         paid_on = values["paid_on"]
@@ -152,7 +153,8 @@ class SqlAlchemyPaymentRepository(SqlAlchemyNotificationRepository):
         payment.status = "voided"
         payment.void_reason = reason
         debt.current_balance += payment.amount - payment.overpayment_amount
-        debt.status = "settled" if debt.current_balance == 0 else "active"
+        if debt.status != "archived":
+            debt.status = "settled" if debt.current_balance == 0 else "active"
         self._session.flush()
         self._recalculate_credit_balance(debt)
         debt.version += 1
@@ -209,6 +211,7 @@ class SqlAlchemyPaymentRepository(SqlAlchemyNotificationRepository):
             ):
                 raise LiabilityConflictError("La clave de idempotencia ya se usó con otros datos")
             return self._cycle_data(cycle, today)
+        self._ensure_not_archived(debt)
         if debt.credit_balance < amount or debt.current_balance < amount:
             return None
         debt.current_balance = max(Decimal("0"), debt.current_balance - amount)
@@ -248,6 +251,10 @@ class SqlAlchemyPaymentRepository(SqlAlchemyNotificationRepository):
         payment, debt = self._locked_payment(user_id, debt_id, payment_id)
         if payment is None or debt is None:
             return None
+        if payment.kind == "credit_apply":
+            raise LiabilityConflictError(
+                "Una aplicación de saldo a favor no se edita; anúlala y vuelve a aplicarla"
+            )
         old_applied = payment.amount - payment.overpayment_amount
         debt.current_balance += old_applied
         if debt.current_balance > 0 and debt.status == "settled":
@@ -322,6 +329,11 @@ class SqlAlchemyPaymentRepository(SqlAlchemyNotificationRepository):
         return payment, debt
 
     @staticmethod
+    def _ensure_not_archived(debt: DebtRecord) -> None:
+        if debt.status == "archived":
+            raise LiabilityConflictError("La deuda está archivada; reactívala para abonar")
+
+    @staticmethod
     def _valid_note(note: object) -> str | None:
         if note is not None and not isinstance(note, str):
             raise LiabilityConflictError("La nota del pago no es válida")
@@ -343,7 +355,12 @@ class SqlAlchemyPaymentRepository(SqlAlchemyNotificationRepository):
                 DebtPaymentRecord.kind == "credit_apply",
             )
         ) or Decimal("0")
-        debt.credit_balance = max(Decimal("0"), Decimal(overpayment) - Decimal(applied))
+        credit = debt.initial_credit_balance + overpayment - applied
+        if credit < 0:
+            raise LiabilityConflictError(
+                "El excedente de este pago ya se usó; anula primero la aplicación de saldo a favor"
+            )
+        debt.credit_balance = credit
 
     @staticmethod
     def _payment_data(record: DebtPaymentRecord) -> PaymentData:

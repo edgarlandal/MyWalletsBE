@@ -31,4 +31,4 @@ class AuthenticateUserUseCase:
         if not self._hasher.verify(data.password, user.password_hash):
             raise InvalidCredentialsError
         self._throttle.succeed(email, client)
-        return self._tokens.issue(user.id)
+        return self._tokens.issue(user.id, user.session_version)

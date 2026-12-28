@@ -20,6 +20,10 @@ from app.modules.auth.presentation.schemas import (
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 
+def client_host(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, use_case: RegisterUserDep) -> UserResponse:
     user = use_case.execute(CredentialsInput(str(payload.email), payload.password))
@@ -28,8 +32,8 @@ def register(payload: RegisterRequest, use_case: RegisterUserDep) -> UserRespons
 
 @router.post("/login", status_code=status.HTTP_200_OK)
 def login(payload: LoginRequest, request: Request, use_case: AuthenticateUserDep) -> TokenResponse:
-    client = request.client.host if request.client else ""
-    token = use_case.execute(CredentialsInput(str(payload.email), payload.password), client)
+    credentials = CredentialsInput(str(payload.email), payload.password)
+    token = use_case.execute(credentials, client_host(request))
     return TokenResponse(access_token=token)
 
 
@@ -46,7 +50,12 @@ def me(user: CurrentUserDep) -> UserResponse:
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
 def change_password(
-    payload: PasswordChangeRequest, user: CurrentUserDep, use_case: ChangePasswordDep
+    payload: PasswordChangeRequest,
+    request: Request,
+    token: TokenDep,
+    _: CurrentUserDep,  # rechaza tokens revocados o de sesiones cerradas
+    use_case: ChangePasswordDep,
 ) -> Response:
-    use_case.execute(ChangePasswordInput(user.id, payload.new_password))
+    data = ChangePasswordInput(token, payload.current_password, payload.new_password)
+    use_case.execute(data, client_host(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

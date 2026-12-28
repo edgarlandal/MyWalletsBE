@@ -134,6 +134,7 @@ class DebtUpdateRequest(BaseModel):
     monthly_payment: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     statement_day: int | None = Field(default=None, ge=1, le=31)
     due_day: int | None = Field(default=None, ge=1, le=31)
+    next_due_date: date | None = Field(default=None, le=MAX_NEXT_DUE_DATE)
     notes: str | None = Field(default=None, max_length=1000)
     ordinary_rate: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=8)
     ordinary_rate_unit: RateUnitInput | None = None
@@ -277,6 +278,22 @@ class DebtResponse(BaseModel):
     days_until_statement: int | None
     days_until_due: int | None
     current_cycle: CycleResponse | None
+    overdue: bool
+    overdue_cycles: list[CycleResponse]
+    timezone: str
+    ordinary_rate: Decimal | None
+    ordinary_rate_unit: str | None
+    ordinary_rate_type: str | None
+    ordinary_rate_valid_from: date | None
+    late_rate: Decimal | None
+    late_rate_unit: str | None
+    late_rate_type: str | None
+    late_rate_valid_from: date | None
+    cat: Decimal | None
+    term_months: int | None
+    amortization_method: str | None
+    payments_made: int
+    start_date: date | None
     status: str
     notes: str | None
     balance_origin: str = "manual"
@@ -371,6 +388,7 @@ class PaymentResponse(BaseModel):
     status: str
     overpayment_amount: Decimal
     note: str | None
+    void_reason: str | None
     created_at: datetime
 
 

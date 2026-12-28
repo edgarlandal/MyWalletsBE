@@ -75,7 +75,7 @@ def test_change_password_then_only_new_password_logs_in(client: TestClient) -> N
 
     response = client.post(
         "/api/v1/auth/change-password",
-        json={"new_password": "otra-clave-segura"},
+        json={"current_password": CREDENTIALS["password"], "new_password": "otra-clave-segura"},
         headers=headers,
     )
     old_login = client.post("/api/v1/auth/login", json=CREDENTIALS)
@@ -93,7 +93,10 @@ def test_change_password_same_password_returns_validation_error(client: TestClie
 
     response = client.post(
         "/api/v1/auth/change-password",
-        json={"new_password": CREDENTIALS["password"]},
+        json={
+            "current_password": CREDENTIALS["password"],
+            "new_password": CREDENTIALS["password"],
+        },
         headers=login_headers(client, CREDENTIALS["password"]),
     )
 
@@ -108,7 +111,7 @@ def test_change_password_short_new_password_returns_validation_error(
 
     response = client.post(
         "/api/v1/auth/change-password",
-        json={"new_password": "corta"},
+        json={"current_password": CREDENTIALS["password"], "new_password": "corta"},
         headers=login_headers(client, CREDENTIALS["password"]),
     )
 
@@ -135,3 +138,43 @@ def test_login_repeated_failures_are_rate_limited(client: TestClient) -> None:
     assert codes == [401] * 5
     assert blocked.status_code == 429
     assert blocked.json()["code"] == "rate_limited"
+
+
+def me_status(client: TestClient, headers: dict[str, str]) -> int:
+    return client.get("/api/v1/auth/me", headers=headers).status_code
+
+
+def test_change_password_closes_other_sessions_and_keeps_the_current_one(
+    client: TestClient,
+) -> None:
+    client.post("/api/v1/auth/register", json=CREDENTIALS)
+    current = login_headers(client, CREDENTIALS["password"])
+    other = login_headers(client, CREDENTIALS["password"])
+
+    client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": CREDENTIALS["password"], "new_password": "otra-clave-segura"},
+        headers=current,
+    )
+    fresh = login_headers(client, "otra-clave-segura")
+
+    assert [me_status(client, h) for h in (current, other, fresh)] == [200, 401, 200]
+    client.post("/api/v1/auth/logout", headers=current)
+    assert me_status(client, current) == 401
+
+
+def test_change_password_wrong_current_password_is_rejected_and_limited(
+    client: TestClient,
+) -> None:
+    client.post("/api/v1/auth/register", json=CREDENTIALS)
+    headers = login_headers(client, CREDENTIALS["password"])
+    body = {"current_password": "no-es-la-clave", "new_password": "otra-clave-segura"}
+
+    responses = [
+        client.post("/api/v1/auth/change-password", json=body, headers=headers) for _ in range(6)
+    ]
+
+    # 422 y no 401: el token es válido y el frontend cierra la sesión al recibir 401.
+    assert [r.status_code for r in responses] == [422] * 5 + [429]
+    assert responses[0].json()["message"] == "La contraseña actual no es correcta"
+    assert me_status(client, headers) == 200

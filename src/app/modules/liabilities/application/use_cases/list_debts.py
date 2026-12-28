@@ -2,7 +2,7 @@ from uuid import UUID
 
 from app.modules.liabilities.application.dtos import DebtPageOutput, ListDebtsQuery
 from app.modules.liabilities.application.ports import Clock
-from app.modules.liabilities.application.services import build_detail
+from app.modules.liabilities.application.services import build_details
 from app.modules.liabilities.domain.repositories import LiabilityRepository
 from app.shared.application.unit_of_work import AbstractUnitOfWork
 
@@ -22,7 +22,7 @@ class ListDebtsUseCase:
             debts, total = self._repository.list_debts(
                 user_id, query.kinds, query.status, query.limit, query.offset
             )
-            items = [build_detail(self._repository, self._clock, user_id, d) for d in debts]
+            items = build_details(self._repository, self._clock, user_id, debts)
             self._uow.commit()
         end = query.offset + query.limit
         return DebtPageOutput(items, total, str(end) if end < total else None)

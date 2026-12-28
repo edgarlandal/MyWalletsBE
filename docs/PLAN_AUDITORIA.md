@@ -3,7 +3,7 @@
 Auditoría del 27 de diciembre de 2026. Última actualización: 27 de diciembre de 2026.
 Los números entre paréntesis identifican el hallazgo.
 
-**Regla:** las fases 0 a 4 no cambian reglas de negocio. Lo que sí cambia una regla está en la fase 5 y requiere decisión.
+**Regla:** las fases 0 a 4 no cambian reglas de negocio. Lo que sí cambia una regla está en la fase 5.
 
 ## Estado
 
@@ -14,7 +14,7 @@ Los números entre paréntesis identifican el hallazgo.
 | 2. Seguridad | `audit-fixes-fase-2` | Terminada |
 | 3. Errores claros | `audit-fixes-fase-3` | Terminada |
 | 4. Rendimiento y limpieza | `audit-fixes-fase-4` | Terminada; falta ver CI en GitHub |
-| 5. Cambios de reglas | por definir | Requiere decisiones |
+| 5. Cambios de reglas | `audit-fixes-fase-5` | Terminada y migrada en la base local, pendiente de commit |
 
 Cada rama parte de la anterior, así que deben fusionarse en orden.
 
@@ -81,21 +81,22 @@ En otros equipos o servidores hay que rotar las credenciales aparte: `.env` no s
 
 **Terminada cuando:** los tests existentes pasan sin modificarse.
 
-## Fase 5. Requiere decisión
+## Fase 5. Cambios de reglas
 
-| Tema | Propuesta | Decisión |
-|---|---|---|
-| Saldo a favor inicial (3) | Conservarlo; requiere migración | Pendiente |
-| Anular un pago cuyo excedente ya se usó (3) | Rechazarlo hasta anular esa aplicación | Pendiente |
-| Editar una aplicación de saldo a favor (4) | Permitir solo anularla | Pendiente |
-| Cambio de contraseña (5) | Pedir la actual y cerrar las otras sesiones; requiere cambiar el frontend | Pendiente |
-| Préstamos sin día de corte (9) | Permitir editar la fecha y marcarlos vencidos | Pendiente |
-| Deudas archivadas o liquidadas (14) | No aceptar pagos en archivadas; liquidar solo con saldo 0 | Pendiente |
-| Recordatorios (15) | Generarlos cada día y ocultar los pospuestos | Pendiente |
-| Atrasos de ciclos anteriores (16) | Mostrarlos hasta cubrir el mínimo | Pendiente |
-| Ajustes y campos no devueltos (20) | Una sola forma de ajustar; devolver los campos | Pendiente |
+- [x] **Saldo a favor (3).** El inicial se conserva en `debts.initial_credit_balance`. Anular o bajar un pago cuyo excedente ya se usó responde 409 hasta anular esa aplicación.
+- [x] **Aplicaciones de saldo a favor (4).** Solo se pueden anular; editarlas responde 409.
+- [x] **Cambio de contraseña (5).** Pide `current_password` (422 si no coincide, 429 al sexto intento) y cierra las otras sesiones; la actual sigue abierta.
+- [x] **Préstamos sin día de corte (9).** `next_due_date` se puede editar. Si ya pasó y queda saldo, la deuda aparece vencida (`overdue`) hasta mover la fecha.
+- [x] **Archivadas y liquidadas (14).** Una deuda archivada no acepta abonos ni aplicaciones, y anular un pago ya no la reactiva. Solo se liquida con saldo 0; subir el saldo la reactiva.
+- [x] **Recordatorios (15).** El servicio `reminders` de Docker Compose los genera cada hora, sin duplicarlos. Los pospuestos no se listan hasta su fecha.
+- [x] **Atrasos anteriores (16).** `overdue_cycles` y el resumen los muestran hasta cubrir el mínimo. Cuentan los abonos de ese ciclo y de los siguientes, porque el abono normal va al ciclo vigente.
+- [x] **Ajustes y campos (20).** El saldo de una cuenta solo se ajusta con `balance-adjustments`; `POST /transactions` ya no acepta `adjustment`. Las deudas devuelven todos los campos capturados y los pagos, su `void_reason`.
 
-**No publicar la API antes de resolver 3, 4 y 5.**
+**Al desplegar:**
+
+1. Aplicar la migración `0008_credit_and_sessions` antes de usar este código; el contenedor `api` lo hace al reconstruirse.
+2. Definir `INTERNAL_SERVICE_TOKEN`; sin él no se generan recordatorios.
+3. Publicar a la vez el frontend con el campo "Contraseña actual" y sin la opción "Ajuste" en movimientos.
 
 ## Pendientes fuera de las fases
 

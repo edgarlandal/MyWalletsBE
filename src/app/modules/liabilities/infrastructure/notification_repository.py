@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.modules.liabilities.domain.calendar import next_statement_date
 from app.modules.liabilities.domain.entities import DebtData, NotificationData
@@ -19,11 +19,15 @@ from app.modules.liabilities.infrastructure.notification_sender import InAppNoti
 class SqlAlchemyNotificationRepository(SqlAlchemyCycleRepository):
     """Recordatorios y avisos de los ciclos."""
 
-    def list_notifications(self, user_id: UUID) -> list[NotificationData]:
+    def list_notifications(self, user_id: UUID, today: date) -> list[NotificationData]:
         records = self._session.scalars(
             select(DebtNotificationRecord)
             .where(
                 DebtNotificationRecord.user_id == user_id,
+                or_(
+                    DebtNotificationRecord.snoozed_until.is_(None),
+                    DebtNotificationRecord.snoozed_until <= today,
+                ),
             )
             .order_by(DebtNotificationRecord.due_date, DebtNotificationRecord.created_at.desc())
         )

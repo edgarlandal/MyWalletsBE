@@ -15,6 +15,7 @@ class TokenClaims:
     user_id: UUID
     jti: UUID
     expires_at: datetime
+    session_version: int = 0
 
 
 class LoginThrottle(Protocol):
@@ -24,6 +25,6 @@ class LoginThrottle(Protocol):
 
 
 class TokenService(Protocol):
-    def issue(self, user_id: UUID) -> str: ...
+    def issue(self, user_id: UUID, session_version: int) -> str: ...
 
     def decode(self, token: str) -> TokenClaims | None: ...

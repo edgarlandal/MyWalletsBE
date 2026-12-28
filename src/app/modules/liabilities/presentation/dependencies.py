@@ -148,7 +148,7 @@ def get_generate_notifications(session: SessionDep) -> GenerateNotificationsUseC
 
 
 def get_list_notifications(session: SessionDep) -> ListNotificationsUseCase:
-    return ListNotificationsUseCase(SqlAlchemyLiabilityRepository(session))
+    return ListNotificationsUseCase(SqlAlchemyLiabilityRepository(session), SystemClock())
 
 
 def get_mark_notification_read(session: SessionDep) -> MarkNotificationReadUseCase:

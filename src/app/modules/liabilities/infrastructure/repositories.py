@@ -59,6 +59,7 @@ class SqlAlchemyLiabilityRepository(SqlAlchemyPaymentRepository):
             user_id=user_id,
             idempotency_key=idempotency_key,
             idempotency_signature=idempotency_signature,
+            initial_credit_balance=values.get("credit_balance", 0),
             **values,
         )
         try:

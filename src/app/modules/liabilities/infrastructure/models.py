@@ -57,6 +57,8 @@ class DebtRecord(Base):
     credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     original_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     current_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
+    # Saldo a favor capturado al alta; credit_balance se recalcula a partir de él y los abonos.
+    initial_credit_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     credit_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     statement_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     due_day: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -16,5 +16,6 @@ class UserOutput:
 
 @dataclass(frozen=True, slots=True)
 class ChangePasswordInput:
-    user_id: UUID
+    token: str
+    current_password: str
     new_password: str

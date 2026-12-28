@@ -82,7 +82,8 @@ class TransactionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     account_id: UUID
-    kind: Literal["income", "expense", "interest", "fee", "adjustment"]
+    # Los ajustes van por balance-adjustments, que exige motivo y guarda el saldo anterior.
+    kind: Literal["income", "expense", "interest", "fee"]
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     description: str = Field(min_length=1, max_length=240)
     category: str | None = Field(default=None, max_length=80)

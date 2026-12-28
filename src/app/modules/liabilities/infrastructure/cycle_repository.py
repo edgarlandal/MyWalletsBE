@@ -1,12 +1,13 @@
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.modules.liabilities.domain.calendar import current_statement_date, next_due_date
-from app.modules.liabilities.domain.cycles import BillingCycle
+from app.modules.liabilities.domain.cycles import BillingCycle, CycleStatus
 from app.modules.liabilities.domain.entities import CycleData, DebtData
 from app.modules.liabilities.domain.exceptions import LiabilityConflictError
 from app.modules.liabilities.infrastructure.models import (
@@ -23,6 +24,20 @@ TOTAL_PAID = (
         DebtPaymentRecord.user_id == BillingCycleRecord.user_id,
         DebtPaymentRecord.cycle_id == BillingCycleRecord.id,
         DebtPaymentRecord.status == "active",
+    )
+    .correlate(BillingCycleRecord)
+    .scalar_subquery()
+)
+
+_PaidCycle = aliased(BillingCycleRecord)
+# Abonado en el ciclo o en los siguientes: ponerse al corriente después también cubre el mínimo.
+PAID_SINCE = (
+    select(func.coalesce(func.sum(DebtPaymentRecord.amount), 0))
+    .join(_PaidCycle, _PaidCycle.id == DebtPaymentRecord.cycle_id)
+    .where(
+        DebtPaymentRecord.debt_id == BillingCycleRecord.debt_id,
+        DebtPaymentRecord.status == "active",
+        _PaidCycle.statement_date >= BillingCycleRecord.statement_date,
     )
     .correlate(BillingCycleRecord)
     .scalar_subquery()
@@ -65,6 +80,27 @@ class SqlAlchemyCycleRepository:
             .order_by(BillingCycleRecord.statement_date.desc())
         )
         return [self._to_cycle_data(record, paid, today) for record, paid in rows]
+
+    def list_overdue_cycles(
+        self, user_id: UUID, today_by_debt: Mapping[UUID, date]
+    ) -> list[CycleData]:
+        if not today_by_debt:
+            return []
+        rows = self._session.execute(
+            select(BillingCycleRecord, TOTAL_PAID)
+            .where(
+                BillingCycleRecord.user_id == user_id,
+                BillingCycleRecord.debt_id.in_(today_by_debt),
+                BillingCycleRecord.due_date < max(today_by_debt.values()),
+                BillingCycleRecord.minimum_payment > PAID_SINCE,
+            )
+            .order_by(BillingCycleRecord.statement_date)
+        )
+        cycles = [
+            self._to_cycle_data(record, paid, today_by_debt[record.debt_id])
+            for record, paid in rows
+        ]
+        return [cycle for cycle in cycles if cycle.status == CycleStatus.OVERDUE.value]
 
     def set_statement(
         self,
