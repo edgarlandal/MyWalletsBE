@@ -35,6 +35,18 @@ from app.modules.liabilities.infrastructure.notification_sender import (
     InAppNotificationSender,
 )
 
+# Lo pagado del ciclo como subconsulta: ciclo y total llegan en una sola consulta.
+TOTAL_PAID = (
+    select(func.coalesce(func.sum(DebtPaymentRecord.amount), 0))
+    .where(
+        DebtPaymentRecord.user_id == BillingCycleRecord.user_id,
+        DebtPaymentRecord.cycle_id == BillingCycleRecord.id,
+        DebtPaymentRecord.status == "active",
+    )
+    .correlate(BillingCycleRecord)
+    .scalar_subquery()
+)
+
 
 class SqlAlchemyLiabilityRepository:
     """Implementación SQLAlchemy de LiabilityRepository; no hace commit."""
@@ -182,6 +194,17 @@ class SqlAlchemyLiabilityRepository:
     def get_current_cycle(self, user_id: UUID, debt: DebtData, today: date) -> CycleData | None:
         if debt.statement_day is None or debt.due_day is None:
             return None
+        row = self._session.execute(
+            select(BillingCycleRecord, TOTAL_PAID).where(
+                BillingCycleRecord.user_id == user_id,
+                BillingCycleRecord.debt_id == debt.id,
+                BillingCycleRecord.statement_date
+                == current_statement_date(today, debt.statement_day),
+            )
+        ).one_or_none()
+        if row:
+            return self._to_cycle_data(row[0], row[1], today)
+        # Solo se bloquea la deuda para crear el ciclo que falta.
         record = self._session.scalar(
             select(DebtRecord)
             .where(DebtRecord.user_id == user_id, DebtRecord.id == debt.id)
@@ -189,17 +212,15 @@ class SqlAlchemyLiabilityRepository:
         )
         if record is None:
             return None
-        cycle = self._ensure_cycle(record, today)
-        self._session.flush()
-        return self._cycle_data(cycle, today)
+        return self._cycle_data(self._ensure_cycle(record, today), today)
 
     def list_cycles(self, user_id: UUID, debt_id: UUID, today: date) -> list[CycleData]:
-        records = self._session.scalars(
-            select(BillingCycleRecord)
+        rows = self._session.execute(
+            select(BillingCycleRecord, TOTAL_PAID)
             .where(BillingCycleRecord.user_id == user_id, BillingCycleRecord.debt_id == debt_id)
             .order_by(BillingCycleRecord.statement_date.desc())
         )
-        return [self._cycle_data(item, today) for item in records]
+        return [self._to_cycle_data(record, paid, today) for record, paid in rows]
 
     def set_statement(
         self,
@@ -876,19 +897,21 @@ class SqlAlchemyLiabilityRepository:
 
     def _cycle_data(self, record: BillingCycleRecord, today: date) -> CycleData:
         total_paid = self._session.scalar(
-            select(func.coalesce(func.sum(DebtPaymentRecord.amount), 0)).where(
-                DebtPaymentRecord.user_id == record.user_id,
-                DebtPaymentRecord.cycle_id == record.id,
-                DebtPaymentRecord.status == "active",
-            )
-        ) or Decimal("0")
+            select(TOTAL_PAID)
+            .select_from(BillingCycleRecord)
+            .where(BillingCycleRecord.id == record.id)
+        )
+        return self._to_cycle_data(record, total_paid or Decimal("0"), today)
+
+    @staticmethod
+    def _to_cycle_data(record: BillingCycleRecord, total_paid: Decimal, today: date) -> CycleData:
         business_cycle = BillingCycle(
             record.statement_date,
             record.due_date,
             record.statement_balance,
             record.minimum_payment,
             record.no_interest_payment,
-            Decimal(total_paid),
+            total_paid,
             today,
         )
         return CycleData(
@@ -899,7 +922,7 @@ class SqlAlchemyLiabilityRepository:
             record.statement_balance,
             record.minimum_payment,
             record.no_interest_payment,
-            Decimal(total_paid),
+            total_paid,
             business_cycle.remaining_no_interest,
             business_cycle.overpaid_amount,
             business_cycle.status.value,
