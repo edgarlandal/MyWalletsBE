@@ -199,6 +199,7 @@ class DebtAuditRecord(Base):
     )
 
 
+# Tabla retirada: solo existe por la llave foránea de debt_payments.installment_plan_id.
 class InstallmentPlanRecord(Base):
     __tablename__ = "installment_plans"
     __table_args__ = (

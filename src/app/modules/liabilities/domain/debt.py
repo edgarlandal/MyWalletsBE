@@ -29,13 +29,10 @@ class Rate:
     unit: RateUnit
     rate_type: RateType
     valid_from: date
-    valid_until: date | None = None
 
     def __post_init__(self) -> None:
         if self.value < 0:
             raise ValueError("La tasa no puede ser negativa")
-        if self.valid_until is not None and self.valid_until < self.valid_from:
-            raise ValueError("La vigencia de la tasa no es válida")
 
 
 def validate_monthly_payment(total_debt: Decimal, monthly_payment: Decimal) -> None:

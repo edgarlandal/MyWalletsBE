@@ -176,8 +176,7 @@ class PaymentCreateRequest(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     paid_on: date
     source_account_id: UUID | None = None
-    installment_plan_id: UUID | None = None
-    kind: Literal["regular", "extra", "installment"] = "regular"
+    kind: Literal["regular", "extra"] = "regular"
     note: str | None = Field(default=None, max_length=500)
 
 
@@ -187,8 +186,7 @@ class PaymentUpdateRequest(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     paid_on: date | None = None
     source_account_id: UUID | None = None
-    installment_plan_id: UUID | None = None
-    kind: Literal["regular", "extra", "installment"] | None = None
+    kind: Literal["regular", "extra"] | None = None
     note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")

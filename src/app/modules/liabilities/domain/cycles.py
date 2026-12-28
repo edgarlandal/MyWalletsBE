@@ -83,7 +83,3 @@ class BillingCycle:
         return max(Decimal("0"), self.total_paid - self.statement_balance).quantize(
             CENT, rounding=ROUND_HALF_UP
         )
-
-    @property
-    def required_payment_is_covered(self) -> bool:
-        return self.minimum_payment is not None and self.total_paid >= self.minimum_payment

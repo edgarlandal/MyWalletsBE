@@ -28,7 +28,6 @@ from app.modules.liabilities.infrastructure.models import (
     DebtNotificationRecord,
     DebtPaymentRecord,
     DebtRecord,
-    InstallmentPlanRecord,
     ReminderSettingsRecord,
 )
 from app.modules.liabilities.infrastructure.notification_sender import (
@@ -147,8 +146,6 @@ class SqlAlchemyLiabilityRepository:
         )
         if record is None:
             return None
-        if "current_balance" in values:
-            record.last_manually_updated_at = datetime.now(UTC)
         before = {key: str(getattr(record, key)) for key in values}
         for key, value in values.items():
             setattr(record, key, value)
@@ -301,30 +298,7 @@ class SqlAlchemyLiabilityRepository:
         if not isinstance(paid_on, date):
             raise LiabilityConflictError("La fecha del pago no es válida")
         source_account_id = values.get("source_account_id")
-        plan_id = values.get("installment_plan_id")
         kind = str(values.get("kind", "regular"))
-        plan = None
-        if kind == "installment":
-            if not isinstance(plan_id, UUID):
-                raise LiabilityConflictError("Selecciona un plan MSI válido")
-            plan = (
-                self._session.scalar(
-                    select(InstallmentPlanRecord)
-                    .where(
-                        InstallmentPlanRecord.id == plan_id,
-                        InstallmentPlanRecord.user_id == user_id,
-                        InstallmentPlanRecord.debt_id == debt.id,
-                    )
-                    .with_for_update()
-                )
-                if plan_id
-                else None
-            )
-            if plan is None or plan.payments_made >= plan.term_months:
-                raise LiabilityConflictError("El plan MSI no existe o ya terminó")
-            plan.payments_made += 1
-        elif plan_id is not None:
-            raise LiabilityConflictError("Solo un pago MSI puede asociarse a un plan")
         if source_account_id is not None:
             source_account_id = UUID(str(source_account_id))
             record_liability_payment(
@@ -338,7 +312,6 @@ class SqlAlchemyLiabilityRepository:
             amount=amount,
             paid_on=paid_on,
             source_account_id=source_account_id,
-            installment_plan_id=plan.id if plan else None,
             kind=kind,
             overpayment_amount=overpayment,
             note=values.get("note"),
@@ -414,8 +387,6 @@ class SqlAlchemyLiabilityRepository:
                 payment.paid_on,
                 debt.name,
             )
-        if payment.installment_plan_id:
-            self._release_plan(user_id, payment.installment_plan_id)
         payment.status = "voided"
         payment.void_reason = reason
         debt.current_balance += payment.amount - payment.overpayment_amount
@@ -528,14 +499,6 @@ class SqlAlchemyLiabilityRepository:
                 payment.paid_on,
                 debt.name,
             )
-        old_plan_id = payment.installment_plan_id
-        new_plan_id = values.get("installment_plan_id", old_plan_id)
-        new_kind = str(values.get("kind", payment.kind))
-        old_is_installment = payment.kind == "installment"
-        new_is_installment = new_kind == "installment"
-        plan_changed = old_plan_id != new_plan_id or old_is_installment != new_is_installment
-        if plan_changed and old_plan_id:
-            self._release_plan(user_id, old_plan_id)
         amount = Decimal(str(values.get("amount", payment.amount)))
         paid_on_value = values.get("paid_on", payment.paid_on)
         if not isinstance(paid_on_value, date):
@@ -547,13 +510,6 @@ class SqlAlchemyLiabilityRepository:
             record_liability_payment(
                 self._session, user_id, source_account_id, amount, paid_on, debt.name
             )
-        plan_id = values.get("installment_plan_id", old_plan_id)
-        if new_is_installment and plan_changed:
-            self._claim_plan(user_id, debt.id, plan_id)
-        elif not new_is_installment and plan_id is not None:
-            raise LiabilityConflictError("Solo un pago MSI puede asociarse a un plan")
-        if plan_id is not None and not isinstance(plan_id, UUID):
-            plan_id = UUID(str(plan_id))
         note = self._valid_note(values.get("note", payment.note))
         overpayment = max(Decimal("0"), amount - debt.current_balance)
         debt.current_balance -= amount - overpayment
@@ -562,8 +518,7 @@ class SqlAlchemyLiabilityRepository:
         payment.amount = amount
         payment.paid_on = paid_on
         payment.source_account_id = source_account_id
-        payment.installment_plan_id = plan_id
-        payment.kind = new_kind
+        payment.kind = str(values.get("kind", payment.kind))
         payment.note = note
         payment.overpayment_amount = overpayment
         self._session.flush()
@@ -609,31 +564,6 @@ class SqlAlchemyLiabilityRepository:
         if note is not None and not isinstance(note, str):
             raise LiabilityConflictError("La nota del pago no es válida")
         return note
-
-    def _release_plan(self, user_id: UUID, plan_id: object) -> None:
-        plan = self._session.scalar(
-            select(InstallmentPlanRecord)
-            .where(InstallmentPlanRecord.id == plan_id, InstallmentPlanRecord.user_id == user_id)
-            .with_for_update()
-        )
-        if plan:
-            plan.payments_made = max(0, plan.payments_made - 1)
-
-    def _claim_plan(self, user_id: UUID, debt_id: UUID, plan_id: object) -> None:
-        if not isinstance(plan_id, UUID):
-            raise LiabilityConflictError("Selecciona un plan MSI válido")
-        plan = self._session.scalar(
-            select(InstallmentPlanRecord)
-            .where(
-                InstallmentPlanRecord.id == plan_id,
-                InstallmentPlanRecord.user_id == user_id,
-                InstallmentPlanRecord.debt_id == debt_id,
-            )
-            .with_for_update()
-        )
-        if plan is None or plan.payments_made >= plan.term_months:
-            raise LiabilityConflictError("El plan MSI no existe o ya terminó")
-        plan.payments_made += 1
 
     def list_notifications(self, user_id: UUID) -> list[NotificationData]:
         records = self._session.scalars(

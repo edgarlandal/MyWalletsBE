@@ -195,3 +195,18 @@ def test_error_body_and_header_share_request_id(client, sent):
     assert response.headers["X-Request-ID"] == sent.get(
         "X-Request-ID", response.headers["X-Request-ID"]
     )
+
+
+@pytest.mark.parametrize(
+    "retired", [{"kind": "installment"}, {"installment_plan_id": str(uuid4())}]
+)
+def test_retired_installment_payments_are_rejected(pg_client, pg_auth_headers, debt_id, retired):
+    url = f"{API}/debts/{debt_id}/payments"
+    payment = {"amount": "10", "paid_on": str(TODAY), **retired}
+
+    created = pg_client.post(url, json=payment, headers=with_key(pg_auth_headers))
+    updated = pg_client.patch(f"{url}/{uuid4()}", json=retired, headers=pg_auth_headers)
+
+    for response in (created, updated):
+        assert_unprocessable(response)
+        assert [item["field"] for item in response.json()["fields"]] == list(retired)
