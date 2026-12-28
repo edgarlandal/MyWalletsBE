@@ -1,12 +1,11 @@
 from collections.abc import Awaitable, Callable
-from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.core.config import get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import register_exception_handlers, request_id_for
 from app.core.logging import configure_logging
 from app.modules.auth.presentation.router import router as auth_router
 from app.modules.finance.presentation.router import router as finance_router
@@ -45,7 +44,7 @@ app.include_router(receivables_router, prefix=settings.api_v1_prefix)
 async def attach_request_id(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    request_id = request.headers.get("X-Request-ID") or str(uuid4())
+    request_id = request_id_for(request)
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
     return response

@@ -6,6 +6,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 FIRST_PRINTABLE_CODEPOINT = 32
+# La nota se guarda en una descripción de 240 junto con "Conciliación:" y el saldo anterior.
+MAX_ADJUSTMENT_NOTE_LENGTH = 189
 
 
 def clean_text(value: str) -> str:
@@ -73,7 +75,7 @@ class BalanceAdjustmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
-    note: str = Field(min_length=1, max_length=240)
+    note: str = Field(min_length=1, max_length=MAX_ADJUSTMENT_NOTE_LENGTH)
 
 
 class TransactionCreateRequest(BaseModel):

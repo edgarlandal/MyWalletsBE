@@ -44,7 +44,8 @@ def require_debt(
 def ensure_valid_timezone(timezone: str) -> None:
     try:
         ZoneInfo(timezone)
-    except ZoneInfoNotFoundError as exc:
+    # ValueError: rutas como ../x; OSError: carpetas como America.
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
         raise LiabilityValidationError("Zona horaria inválida") from exc
 
 

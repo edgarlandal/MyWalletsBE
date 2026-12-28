@@ -39,4 +39,4 @@ El MVP usa JWT bearer y Argon2id. Para despliegue público hacen falta verificac
 
 ## Calidad
 
-Dependencias de desarrollo: `uv sync`; antes de cada commit ejecuta `make check` (estructura, ruff, mypy, import-linter y pytest con cobertura). `make test` levanta `test-db`, un PostgreSQL desechable, para las pruebas de bloqueos. Sin `make`: `docker compose --profile test up -d --wait test-db`, define `TEST_DATABASE_URL=postgresql+psycopg://test:test@localhost:55432/test` y ejecuta `uv run pytest`; sin esa variable esas pruebas se omiten.
+Dependencias de desarrollo: `uv sync`; antes de cada commit ejecuta `make check` (estructura, ruff, mypy, import-linter y pytest con cobertura). `make test` levanta `test-db`, un PostgreSQL desechable, para las pruebas de bloqueos. Sin `make`: `docker compose --profile test up -d --wait test-db`, define `TEST_DATABASE_URL=postgresql+psycopg://test:test@127.0.0.1:55432/test` y ejecuta `uv run pytest`; sin esa variable esas pruebas se omiten.

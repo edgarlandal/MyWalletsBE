@@ -1,10 +1,12 @@
 """Handlers HTTP globales; conservan el contrato de error actual del frontend."""
 
+import logging
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.shared.domain.exceptions import (
     ConflictError,
@@ -15,6 +17,9 @@ from app.shared.domain.exceptions import (
     UnauthenticatedError,
     ValidationError,
 )
+
+logger = logging.getLogger(__name__)
+UNIQUE_VIOLATION = "23505"  # SQLSTATE de PostgreSQL
 
 HTTP_CODES = {
     401: "unauthorized",
@@ -36,12 +41,15 @@ DOMAIN_STATUS: dict[type[DomainError], int] = {
 }
 
 
-def _request_id(request: Request) -> str:
-    return request.headers.get("X-Request-ID") or str(uuid4())
+def request_id_for(request: Request) -> str:
+    """Id único por solicitud: el cuerpo del error y el encabezado deben coincidir."""
+    if not hasattr(request.state, "request_id"):
+        request.state.request_id = request.headers.get("X-Request-ID") or str(uuid4())
+    return str(request.state.request_id)
 
 
 async def http_error_response(request: Request, error: HTTPException) -> JSONResponse:
-    request_id = _request_id(request)
+    request_id = request_id_for(request)
     return JSONResponse(
         status_code=error.status_code,
         content={
@@ -57,7 +65,7 @@ async def http_error_response(request: Request, error: HTTPException) -> JSONRes
 async def validation_error_response(
     request: Request, error: RequestValidationError
 ) -> JSONResponse:
-    request_id = _request_id(request)
+    request_id = request_id_for(request)
     fields = [
         {
             "field": ".".join(str(part) for part in item["loc"] if part != "body"),
@@ -83,7 +91,27 @@ async def domain_error_response(request: Request, error: DomainError) -> JSONRes
     return await http_error_response(request, HTTPException(status, error.message, headers))
 
 
+async def data_error_response(request: Request, error: DataError) -> JSONResponse:
+    """Valores que la base no puede guardar (NUL, fuera de rango o demasiado largos)."""
+    # Sin str(error): incluye los datos financieros enviados.
+    logger.warning("Dato rechazado por la base: %s", type(error.orig).__name__)
+    return await http_error_response(
+        request, HTTPException(422, "Algún valor es demasiado grande o contiene texto inválido")
+    )
+
+
+async def integrity_error_response(request: Request, error: IntegrityError) -> JSONResponse:
+    """Dos solicitudes simultáneas crearon lo mismo; cualquier otra violación es un bug (500)."""
+    if getattr(error.orig, "sqlstate", None) != UNIQUE_VIOLATION:
+        raise error
+    return await http_error_response(
+        request, HTTPException(409, "El registro ya existe; actualiza y vuelve a intentar")
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.exception_handler(DomainError)(domain_error_response)
+    app.exception_handler(DataError)(data_error_response)
+    app.exception_handler(IntegrityError)(integrity_error_response)
     app.exception_handler(HTTPException)(http_error_response)
     app.exception_handler(RequestValidationError)(validation_error_response)

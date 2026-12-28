@@ -1,7 +1,7 @@
 """Cómo se reparte un monto en renglones mensuales."""
 
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 
 from app.modules.monthly_payments.domain.exceptions import MonthlyPaymentValidationError
@@ -31,7 +31,10 @@ class ChargeType(StrEnum):
 
 
 def money(value: Decimal) -> Decimal:
-    return value.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    try:
+        return value.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise MonthlyPaymentValidationError("El monto es demasiado grande") from exc
 
 
 def split_evenly(total: Decimal, term: int) -> list[Decimal]:

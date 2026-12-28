@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.finance.public_api import record_liability_payment, reverse_liability_payment
@@ -78,24 +79,24 @@ class SqlAlchemyLiabilityRepository:
         idempotency_key: str,
         idempotency_signature: str,
     ) -> DebtData:
-        existing = self._session.scalar(
-            select(DebtRecord).where(
-                DebtRecord.user_id == user_id,
-                DebtRecord.idempotency_key == idempotency_key,
-            )
-        )
+        existing = self._replayed_debt(user_id, idempotency_key, idempotency_signature)
         if existing:
-            if existing.idempotency_signature != idempotency_signature:
-                raise LiabilityConflictError("La clave de idempotencia ya se usó con otros datos")
-            return self._debt_data(existing)
+            return existing
         record = DebtRecord(
             user_id=user_id,
             idempotency_key=idempotency_key,
             idempotency_signature=idempotency_signature,
             **values,
         )
-        self._session.add(record)
-        self._session.flush()
+        try:
+            with self._session.begin_nested():
+                self._session.add(record)
+        except IntegrityError:
+            # Otra solicitud simultánea con la misma clave ganó: se devuelve su deuda.
+            existing = self._replayed_debt(user_id, idempotency_key, idempotency_signature)
+            if existing is None:
+                raise
+            return existing
         if record.statement_day and record.due_day:
             self._ensure_cycle(record, today)
         self._session.add(
@@ -111,6 +112,18 @@ class SqlAlchemyLiabilityRepository:
         self._session.flush()
         self._session.refresh(record)
         return self._debt_data(record)
+
+    def _replayed_debt(self, user_id: UUID, key: str, signature: str) -> DebtData | None:
+        existing = self._session.scalar(
+            select(DebtRecord).where(
+                DebtRecord.user_id == user_id, DebtRecord.idempotency_key == key
+            )
+        )
+        if existing is None:
+            return None
+        if existing.idempotency_signature != signature:
+            raise LiabilityConflictError("La clave de idempotencia ya se usó con otros datos")
+        return self._debt_data(existing)
 
     def update_debt(
         self, user_id: UUID, debt_id: UUID, values: dict[str, object]

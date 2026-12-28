@@ -20,6 +20,8 @@ RateTypeInput = Literal["nominal", "effective"]
 LAST_FOUR_LENGTH = 4
 FIRST_PRINTABLE_CODEPOINT = 32
 MAX_OFFSET_DAYS = 31
+# La amortización suma hasta 600 meses y date termina en el año 9999.
+MAX_NEXT_DUE_DATE = date(9949, 12, 31)
 
 
 class DebtCreateRequest(BaseModel):
@@ -52,7 +54,7 @@ class DebtCreateRequest(BaseModel):
     monthly_payment: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
     payments_made: int = Field(default=0, ge=0)
     start_date: date | None = None
-    next_due_date: date | None = None
+    next_due_date: date | None = Field(default=None, le=MAX_NEXT_DUE_DATE)
     notes: str | None = Field(default=None, max_length=1000)
 
     @field_validator("name")
@@ -147,7 +149,7 @@ class DebtUpdateRequest(BaseModel):
         values = self.model_fields_set - {"expected_version"}
         if not values:
             raise ValueError("Indica al menos un campo para actualizar")
-        for field in ("current_balance", "monthly_payment"):
+        for field in ("current_balance", "monthly_payment", "status"):
             if field in values and getattr(self, field) is None:
                 raise ValueError(f"{field} no puede ser null")
         return self

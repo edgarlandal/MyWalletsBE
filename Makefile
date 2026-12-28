@@ -11,6 +11,6 @@ typecheck:     ; uv run mypy src
 arch:          ; uv run lint-imports
 structure:     ; uv run python scripts/validate_structure.py
 test-db:       ; docker compose --profile test up -d --wait test-db
-test: test-db  ; TEST_DATABASE_URL=postgresql+psycopg://test:test@localhost:55432/test uv run pytest --cov=app --cov-fail-under=80
+test: test-db  ; TEST_DATABASE_URL=postgresql+psycopg://test:test@127.0.0.1:55432/test uv run pytest --cov=app --cov-fail-under=80
 
 check: structure lint typecheck arch test   ## ejecutar SIEMPRE antes de un commit/PR

@@ -208,7 +208,9 @@ def require_service_token(
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "La generación interna no está configurada"
         )
-    if service_token is None or not secrets.compare_digest(service_token, expected):
+    if service_token is None or not secrets.compare_digest(
+        service_token.encode(), expected.encode()
+    ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credencial de servicio inválida")
 
 
