@@ -5,10 +5,13 @@ Backend inicial para finanzas personales, basado en los requerimientos del archi
 ## Alcance implementado
 
 - API FastAPI versionada y documentación OpenAPI en `/docs`.
-- Registro, inicio de sesión con access JWT de vida corta y perfil del usuario.
+- Registro, inicio y cierre de sesión con access JWT de vida corta, cambio de contraseña y perfil del usuario.
 - Contraseñas con Argon2id; identificadores UUID y separación de datos por usuario.
 - Cuentas MXN, actualización manual conciliada de saldo y movimientos manuales paginados.
 - Estimación de rendimiento nominal simple y tasa efectiva anual compuesta, con `Decimal`.
+- Tarjetas y préstamos con ciclos de corte y pago, abonos, saldo a favor, amortización y recordatorios.
+- Pagos mensuales por deuda (manual, compra a meses y diferido) con calendario por mes.
+- Me deben: lo que otras personas le deben al usuario y sus abonos.
 - Resumen inicial, readiness/liveness, SQLAlchemy 2, Alembic y Docker Compose con PostgreSQL.
 
 ## Inicio local
@@ -21,22 +24,28 @@ El contenedor `api` aplica `alembic upgrade head` al arrancar (`make migrate` pa
 
 ## Rutas disponibles
 
-- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
-- `GET|POST /api/v1/accounts`
-- `PATCH /api/v1/accounts/{id}` para actualizar nombre, tipo, tasa y estado de archivo
-- `POST /api/v1/accounts/{id}/balance-adjustments`
-- `GET /api/v1/accounts/{id}/yield?days=30`
-- `GET|POST /api/v1/transactions`
-- `GET /api/v1/dashboard/summary`
+Todas bajo `/api/v1`; el detalle de cada una está en `/docs`.
+
+- **Sesión:** `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/change-password`, `GET /auth/me`
+- **Cuentas:** `GET|POST /accounts`, `PATCH /accounts/{id}`, `POST /accounts/{id}/balance-adjustments`, `GET /accounts/{id}/yield?days=30`
+- **Movimientos y resumen:** `GET|POST /transactions`, `GET /dashboard/summary`
+- **Tarjetas y deudas:** `GET|POST /cards` y `/debts`, `GET|PATCH /{id}`, `POST /{id}/archive`, `GET /{id}/cycles`, `GET /{id}/cycles/current`, `GET|POST /{id}/payments`, `PATCH /{id}/payments/{payment_id}`, `POST /{id}/payments/{payment_id}/void`, `POST /{id}/credit-balance/apply`, `GET /{id}/payment-calendar`, `GET|PUT /{id}/reminder-settings`
+- **Solo tarjetas:** `PUT /cards/{id}/cycles/{cycle_id}/statement`
+- **Solo deudas:** `GET /debts/summary`, `GET /debts/{id}/amortization`
+- **Avisos:** `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/{id}/snooze`; `POST /internal/notifications/generate` los genera y exige `X-Service-Token`
+- **Pagos mensuales** (`/monthly-payments`): `POST /plans/manual`, `/plans/purchase` y `/plans/deferral`, `GET /plans`, `GET|DELETE /plans/{id}`, `PATCH /installments/{id}`, `POST|DELETE /installments/{id}/payment`, `POST /debts/{id}/months/{month}/payment`, `GET /calendar`
+- **Me deben:** `GET|POST /receivables`, `POST /receivables/{id}/payments`, `DELETE /receivables/{id}`
+
+Fuera de `/api/v1`: `GET /health/live` y `GET /health/ready`.
 
 ## Decisiones financieras
 
-Las tasas se expresan como fracción decimal (por ejemplo `0.10` equivale a 10% anual). El cálculo nominal usa `saldo × tasa × días / 365`; EA usa capitalización compuesta. La proyección se etiqueta como estimada. Los ajustes guardan una traza con saldo previo y motivo. Los pagos, transferencias entre cuentas, tarjetas, préstamos y cálculos contractuales requieren modelado contable adicional antes de considerarse operativos.
+Las tasas se expresan como fracción decimal (por ejemplo `0.10` equivale a 10% anual). El cálculo nominal usa `saldo × tasa × días / 365`; EA usa capitalización compuesta. La proyección se etiqueta como estimada. Los ajustes guardan una traza con saldo previo y motivo. Las transferencias entre cuentas y los cálculos contractuales requieren modelado contable adicional antes de considerarse operativos.
 
 ## Seguridad y límites actuales
 
-El MVP usa JWT bearer y Argon2id. Para despliegue público hacen falta verificación de correo, refresh rotatorio y revocable, recuperación de contraseña, TLS, gestión externa de secretos, auditoría completa y política de exportación/eliminación. El login permite 5 fallos por correo e IP (50 por IP) cada 15 minutos; los contadores viven en cada proceso, y tras un proxy hay que definir `FORWARDED_ALLOW_IPS`. No se guardan credenciales bancarias ni números completos de tarjetas.
+El MVP usa JWT bearer y Argon2id. Para despliegue público hace falta resolver los pendientes de `docs/PLAN_AUDITORIA.md`, además de verificación de correo, refresh rotatorio y revocable, recuperación de contraseña, TLS, gestión externa de secretos, auditoría completa y política de exportación/eliminación. El login permite 5 fallos por correo e IP (50 por IP) cada 15 minutos; los contadores viven en cada proceso, y tras un proxy hay que definir `FORWARDED_ALLOW_IPS`. No se guardan credenciales bancarias ni números completos de tarjetas.
 
 ## Calidad
 
-Dependencias de desarrollo: `uv sync`; antes de cada commit ejecuta `make check` (estructura, ruff, mypy, import-linter y pytest con cobertura). `make test` levanta `test-db`, un PostgreSQL desechable, para las pruebas de bloqueos. Sin `make`: `docker compose --profile test up -d --wait test-db`, define `TEST_DATABASE_URL=postgresql+psycopg://test:test@127.0.0.1:55432/test` y ejecuta `uv run pytest`; sin esa variable esas pruebas se omiten.
+Dependencias de desarrollo: `uv sync`; antes de cada commit ejecuta `make check` (estructura, ruff, mypy, import-linter y pytest con cobertura). `make test` levanta `test-db`, un PostgreSQL desechable, para las pruebas de bloqueos. Sin `make`: `docker compose --profile test up -d --wait test-db`, define `TEST_DATABASE_URL=postgresql+psycopg://test:test@127.0.0.1:55432/test` y ejecuta `uv run pytest`; sin esa variable esas pruebas se omiten. GitHub Actions (`.github/workflows/ci.yml`) ejecuta los mismos checks en cada pull request y en `main`.

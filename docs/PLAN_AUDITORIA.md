@@ -12,8 +12,8 @@ Los números entre paréntesis identifican el hallazgo.
 | 0. Preparación | `audit-fixes` | Terminada |
 | 1. Dinero | `audit-fixes` | Terminada |
 | 2. Seguridad | `audit-fixes-fase-2` | Terminada |
-| 3. Errores claros | `audit-fixes-fase-3` | Terminada, pendiente de commit |
-| 4. Rendimiento y limpieza | `audit-fixes-fase-4` | Pendiente |
+| 3. Errores claros | `audit-fixes-fase-3` | Terminada |
+| 4. Rendimiento y limpieza | `audit-fixes-fase-4` | Terminada; falta ver CI en GitHub |
 | 5. Cambios de reglas | por definir | Requiere decisiones |
 
 Cada rama parte de la anterior, así que deben fusionarse en orden.
@@ -73,11 +73,11 @@ En otros equipos o servidores hay que rotar las credenciales aparte: `.env` no s
 
 ## Fase 4. Rendimiento y limpieza
 
-- [ ] Reducir las consultas al listar deudas sin cambiar la respuesta JSON (17).
-- [ ] Borrar código sin uso (19). Antes de quitar `installment`, confirmar que `installment_plans` está vacía.
-- [ ] Actualizar README y `ARQUITECTURA.md` (20).
-- [ ] Activar CI con los mismos checks (12).
-- [ ] Dividir `liabilities/infrastructure/repositories.py` sin cambiar su comportamiento (18). Va al final por ser lo más riesgoso.
+- [x] Reducir las consultas al listar deudas sin cambiar la respuesta JSON (17): de 3 por deuda a 1, y sin bloquearlas. Los ciclos de una deuda se leen en una sola.
+- [x] Borrar código sin uso (19). `installment_plans` estaba vacía en la base local. Se quitó la lógica MSI; se conservan la tabla, la columna y `installment_plan_id` en la respuesta.
+- [x] Actualizar README y `ARQUITECTURA.md` (20).
+- [x] Agregar CI con los mismos checks (12). Se activa al subir la rama a GitHub.
+- [x] Dividir `liabilities/infrastructure/repositories.py` sin cambiar su comportamiento (18).
 
 **Terminada cuando:** los tests existentes pasan sin modificarse.
 
@@ -101,5 +101,6 @@ En otros equipos o servidores hay que rotar las credenciales aparte: `.env` no s
 
 - [ ] Revisar en modo de solo lectura los saldos que pudieron dañarse antes de la fase 1.
 - [ ] Comprobar en el frontend los errores 409, 422 y 429, y el límite de 189 caracteres en la nota.
+- [ ] Quitar la opción MSI (`installment`) del formulario de abonos del frontend: la API ya la rechazaba (409) y ahora responde 422.
 - [ ] Definir `FORWARDED_ALLOW_IPS` al desplegar detrás de un proxy.
 - [ ] Mover los contadores de login a un almacén compartido si se usan varios procesos.

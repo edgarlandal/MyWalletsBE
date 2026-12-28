@@ -2,7 +2,7 @@
 
 ## Resumen
 
-El proyecto sigue Clean Architecture dentro de un monolito modular. FastAPI/SQLAlchemy/PostgreSQL son adaptadores externos; reglas de aplicación y dominio permanecen organizadas por módulo (`identity`, `finance`, `liabilities`), cada uno con capas `domain`, `application`, `infrastructure` y `presentation`, y un `public_api.py` como único punto de acceso para los demás módulos (ver `AGENTS.md`). El sistema usa persistencia síncrona para reducir complejidad operativa del MVP (desviación consciente de AGENTS.md, que pide async).
+El proyecto sigue Clean Architecture dentro de un monolito modular. FastAPI/SQLAlchemy/PostgreSQL son adaptadores externos; reglas de aplicación y dominio permanecen organizadas por módulo (`auth`, `finance`, `liabilities`, `monthly_payments`, `receivables`), cada uno con capas `domain`, `application`, `infrastructure` y `presentation`, y un `public_api.py` como único punto de acceso para los demás módulos (ver `AGENTS.md`). El sistema usa persistencia síncrona para reducir complejidad operativa del MVP (desviación consciente de AGENTS.md, que pide async).
 
 ```text
 Cliente HTTP
@@ -16,14 +16,15 @@ Domain (Decimal, reglas financieras)
 Infrastructure (SQLAlchemy, PostgreSQL, JWT/Argon2)
 ```
 
-La implementación actual tiene una separación inicial por módulos, pero aún no encapsula todos los puertos y repositorios en abstracciones de aplicación; conviene introducirlos cuando haya múltiples adaptadores o necesidades reales de sustitución.
+Cada caso de uso recibe por constructor sus repositorios y puertos, definidos como interfaces en `domain/repositories.py` y `application/ports.py`; `presentation/dependencies.py` conecta las implementaciones. `import-linter` comprueba los límites en cada `make check` y en CI.
 
 ## Límites de módulos
 
-- **Identity:** usuario, registro, autenticación y principal autenticado.
+- **Auth:** usuario, registro, autenticación, límite de intentos de login y tokens revocados.
 - **Finance:** cuentas, movimientos, conciliación manual y proyección de rendimiento.
-- **Liabilities (Deudas):** tarjetas y préstamos, ciclos de corte y pago, abonos sueltos y recordatorios.
-- **Monthly payments (Pagos mensuales):** planes mes a mes por deuda (manual, compra a meses, diferido), vista por meses y pago de mensualidades. Ajusta la deuda total vía `liabilities/public_api.py` y descuenta de cuentas vía `finance/public_api.py` en la misma transacción. Las mensualidades se marcan solo aquí; el pago de ciclo de Deudas es para abonos sueltos (usar ambos descuenta dos veces). Reemplaza el antiguo `/cards/{id}/installment-plans`; la tabla `installment_plans` se conserva porque `debt_payments.installment_plan_id` la referencia.
+- **Liabilities (Deudas):** tarjetas y préstamos, ciclos de corte y pago, abonos sueltos y recordatorios. Su repositorio se reparte en `cycle_repository.py`, `notification_repository.py`, `payment_repository.py` y `repositories.py` (deudas), que hereda de los anteriores.
+- **Monthly payments (Pagos mensuales):** planes mes a mes por deuda (manual, compra a meses, diferido), vista por meses y pago de mensualidades. Ajusta la deuda total vía `liabilities/public_api.py` y descuenta de cuentas vía `finance/public_api.py` en la misma transacción. Las mensualidades se marcan solo aquí; el pago de ciclo de Deudas es para abonos sueltos (usar ambos descuenta dos veces). Reemplaza el antiguo `/cards/{id}/installment-plans`; la tabla `installment_plans` ya no se usa y se conserva solo porque `debt_payments.installment_plan_id` la referencia; la API devuelve ese campo sin aceptarlo.
+- **Receivables (Me deben):** lo que otras personas le deben al usuario y sus abonos; no mueve cuentas.
 - **Core:** configuración, seguridad criptográfica y sesión de base de datos.
 - **Presentation:** validación de entrada, HTTP y serialización; no debe alojar reglas contables.
 
@@ -43,7 +44,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 - Un monolito concentra despliegue y escalamiento; una falla del proceso afecta todas las funciones.
 - Separar módulos exige disciplina: imports cruzados pueden erosionar sus límites.
 - El cálculo de tasa nominal/EA cubre únicamente casos simples; no modela tramos, topes, calendarios contractuales, impuestos ni cambios históricos.
-- JWT actual no implementa sesiones rotatorias, revocación ni verificación de correo; no es suficiente para producción pública.
+- Cerrar sesión revoca el JWT, pero no hay refresh rotatorio ni verificación de correo; no es suficiente para producción pública.
 - El arranque síncrono es sencillo, pero carga de I/O alta podría requerir medir pool, consultas y capacidad antes de escalar.
 - El resumen agrega en memoria cuentas del usuario; debe pasar a agregación SQL cuando crezca el volumen.
 
@@ -60,25 +61,24 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 
 1. La mutación de cuenta y alta del movimiento usan una sesión transaccional SQLAlchemy, pero requieren ampliar validaciones y auditoría para editar/anular movimientos y recalcular balances.
 2. Ajuste manual está representado como tipo de movimiento; un modelo dedicado de conciliación evitaría confundir saldo absoluto con delta.
-3. No hay manejo de idempotencia, doble asiento ni transferencias entre cuentas.
+3. Altas de deudas y abonos son idempotentes (`Idempotency-Key`); los movimientos de cuentas no. No hay doble asiento ni transferencias entre cuentas.
 4. El esquema solo cambia vía Alembic (`migrations/`); no se usa `create_all` fuera de tests.
-5. Los valores JWT por defecto son para desarrollo; desplegar requiere secreto externo aleatorio y HTTPS.
+5. La API no arranca con el secreto JWT de ejemplo o uno corto; desplegar requiere además HTTPS y gestión externa de secretos.
+6. Quedan reglas de negocio por decidir en `PLAN_AUDITORIA.md` (fase 5); 3, 4 y 5 bloquean la publicación.
 
 ## Evolución recomendada
 
 ### Prioridad inmediata para endurecer el MVP
 
-- Tests unitarios de fórmulas, API y aislamiento multiusuario; pruebas de integración contra PostgreSQL.
-- Migración inicial generada/revisada con Alembic, CI para Ruff, mypy y pytest.
-- Refresh token opaco rotatorio persistido como hash, revocación de sesión, verificación y recuperación de correo.
+- Refresh token opaco rotatorio persistido como hash, verificación y recuperación de correo.
 - Auditoría append-only y modelo independiente para balance reportado/calculado/conciliado.
-- Idempotencia y libro de doble entrada antes de transferencias, pagos o anulaciones.
+- Libro de doble entrada e idempotencia en movimientos antes de ofrecer transferencias.
 
 ### Funciones de negocio por etapas
 
-- Instituciones y tipos de producto como catálogos editables; tarjetas y deudas con calendarios y supuestos visibles.
+- Instituciones y tipos de producto como catálogos editables; supuestos de cálculo visibles.
 - Reglas de rendimiento versionadas, rangos, topes, vigencias, retenciones configurables y snapshots reproducibles.
-- Presupuestos, metas, recordatorios y analítica con agregaciones SQL.
+- Presupuestos, metas y analítica con agregaciones SQL.
 - Exportación CSV y luego importación con previsualización y detección de duplicados.
 - Adaptadores externos de Open Finance solo tras validar cobertura, contratos y consentimiento.
 
@@ -86,7 +86,7 @@ La propiedad de los datos se aplica con `user_id` en consultas de cuentas y movi
 
 - Logs JSON con request ID sin datos financieros sensibles, métricas y alertas.
 - Backups cifrados y ejercicios de restauración, TLS y rotación de secretos.
-- Rate limiting (Redis u otra capa) para autenticación antes de exposición pública. Redis es opcional y nunca debe ser fuente de verdad financiera.
+- El límite de login vive en la memoria de cada proceso; moverlo a Redis u otro almacén compartido si se usan varios procesos. Redis es opcional y nunca debe ser fuente de verdad financiera.
 - Añadir colas/workers únicamente cuando existan cálculos programados o notificaciones con volumen medido.
 
 ## Criterio para evaluar microservicios
